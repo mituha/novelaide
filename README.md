@@ -16,7 +16,8 @@
 * 📖 **[公式ドキュメントポータル](https://mituha.github.io/novelaide/)**
 * 📚 **[ユーザーマニュアル一覧](https://mituha.github.io/novelaide/manual/)**
 * 🛠️ **[開発者向け仕様書](https://mituha.github.io/novelaide/dev/)**
-* 📝 **[メイキング連載・開発ノート](https://mituha.github.io/novelaide/notes/)**
+* 📝 **[メイキング連載・開発ノート（GitHub Pages）](https://mituha.github.io/novelaide/notes/)**
+* ✍️ **[メイキング連載（note まとめ記事）](https://note.com/mituha/n/n391808264d01)**
 * 🚀 **[最新インストーラーのダウンロード (Releases)](https://github.com/mituha/novelaide/releases/latest)**
 
 ---
@@ -132,11 +133,12 @@ npm run tauri build
 * **[開発仕様書](docs/dev/)**:
   - [左右分割ドキュメントエリアと参照カウント式ライフサイクル仕様](docs/dev/左右分割ドキュメントエリアと参照カウント式ライフサイクル仕様.md)
   - [フロントエンド主導AIエージェントアーキテクチャ仕様](docs/dev/フロントエンド主導AIエージェントアーキテクチャ仕様.md)
-* **[メイキング連載記事一覧](making/notes/index.md)**:
+* **[メイキング連載（note まとめ記事）](https://note.com/mituha/n/n391808264d01)** / **[リポジトリ内記事一覧](making/notes/index.md)**:
   - [第0回：はじめに](making/notes/00_はじめに.md)
   - [第1回：小説執筆エディターを創ろう —— novelaid-editor 再実装計画の策定](making/notes/01_移植・再実装計画の策定.md)
   - …
-  - [第18回：2画面分割の真髄へ —— 参照カウント式ライフサイクルと左右独立ドキュメントエリアの実装](making/notes/18_左右分割ドキュメントエリアと参照カウント式ライフサイクルの実装.md)
+  - [第64回：GitHub Pagesによる公式ドキュメント公開と自動キャプチャー基盤の整備](making/notes/64_GitHubPagesによる公式ドキュメント公開と自動キャプチャー基盤の整備.md)
+  - [第65回：小説向け図表 novelaidraw の組み込みと依存ライブラリの計画的アップデート](making/notes/65_novelaidraw対応novelaid-markdown組み込みと依存ライブラリ更新.md)（次回 note 公開予定分を順次執筆中）
 
 ---
 
