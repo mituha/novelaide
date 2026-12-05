@@ -79,3 +79,4 @@
 
 
 * [第64回：GitHub Pagesによる公式ドキュメント公開と自動キャプチャー基盤の整備](./64_GitHubPagesによる公式ドキュメント公開と自動キャプチャー基盤の整備.md) —— docs/とmaking/の動的マージ・アプリ内Web導線・ダークテーマ特化Playwright自動撮影の実装
+* [第65回：小説向け図表 novelaidraw の組み込みと依存ライブラリの計画的アップデート](./65_novelaidraw対応novelaid-markdown組み込みと依存ライブラリ更新.md) —— novelaid-markdown 0.8.1統合・テーマ/Tauri画像/ストリーミング連携・リスク別依存パッケージ更新の実装
