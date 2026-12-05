@@ -1,13 +1,49 @@
 import React, { useCallback } from 'react';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { NovelaidMarkdown } from 'novelaid-markdown';
 import { DocumentViewProps } from '../../types/viewPlugin';
 import { useDocument } from '../../contexts/DocumentContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import { FileText } from 'lucide-react';
-import 'novelaid-markdown/index.css';
 import './MarkdownPreview.css';
 
 export const MarkdownPreview: React.FC<DocumentViewProps> = ({ content, path }) => {
   const { openDocument } = useDocument();
+  const { effectiveTheme } = useTheme();
+
+  // ローカル画像パスを Tauri の asset:// URL へ解決する
+  const resolveImageSrc = useCallback(
+    (src: string, currentFilePath?: string) => {
+      if (
+        !src ||
+        src.startsWith('http://') ||
+        src.startsWith('https://') ||
+        src.startsWith('data:') ||
+        src.startsWith('asset:')
+      ) {
+        return src;
+      }
+
+      let decodedSrc = src;
+      try {
+        decodedSrc = decodeURIComponent(src);
+      } catch {
+        // デコード失敗時はそのまま
+      }
+
+      const isAbsolute = decodedSrc.startsWith('/') || /^[a-zA-Z]:/.test(decodedSrc);
+      let fullPath = decodedSrc;
+
+      if (!isAbsolute && currentFilePath) {
+        const dir = currentFilePath.replace(/[\\/][^\\/]+$/, '');
+        const separator = currentFilePath.includes('\\') ? '\\' : '/';
+        fullPath = `${dir}${separator}${decodedSrc}`.replace(/[\\/]+/g, separator);
+      }
+
+      return convertFileSrc(fullPath);
+    },
+    []
+  );
 
   // Markdown内リンククリック時のハンドラ
   const handleLinkClick = useCallback(
@@ -55,6 +91,8 @@ export const MarkdownPreview: React.FC<DocumentViewProps> = ({ content, path }) 
           <NovelaidMarkdown
             content={content || '*内容がありません*'}
             filePath={path}
+            theme={effectiveTheme}
+            resolveImageSrc={resolveImageSrc}
             className="novelaid-markdown-root"
             onLinkClick={handleLinkClick}
           />

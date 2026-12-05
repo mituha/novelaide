@@ -272,7 +272,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
                                 <div className="chat-thought-content">
                                   {part.content ? (
                                     <>
-                                      <MessageMarkdown content={part.content} />
+                                      <MessageMarkdown content={part.content} isStreaming={isThinkingNow} />
                                       {isThinkingNow && <span className="thinking-cursor">▌</span>}
                                     </>
                                   ) : (
@@ -316,7 +316,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
                                 </div>
                               </details>
                             ) : (
-                              <MessageMarkdown content={part.content} />
+                              <MessageMarkdown content={part.content} isStreaming={isRespondingNow} />
                             )}
                           </div>
                         ))
