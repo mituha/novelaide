@@ -63,12 +63,17 @@ flowchart LR
   - `main` ブランチへのプッシュ時（対象パス: `docs/**`, `making/notes/**`, `.github/workflows/pages.yml`）
   - 手動実行（`workflow_dispatch`）
 - **権限**: `pages: write`, `id-token: write`, `contents: read`
+- **ジョブ構成（`build` / `deploy` 2 ジョブ分離）**:
+  - 単一ジョブ内で `upload-pages-artifact` 直後に `deploy-pages` を実行すると、GitHub Artifacts API の結果整合性（メタデータ反映遅延）により `No artifacts named "github-pages" were found` エラーが発生することがあるため、公式推奨の 2 ジョブ構成（`build` → `needs: build` の `deploy`）を採用しています。
+  - デプロイのみ一時障害で失敗した場合でも、`deploy` ジョブ単体の再実行が可能です。
 - **アクション**:
-  - `actions/checkout@v4`
-  - `actions/configure-pages@v4`
-  - `actions/jekyll-build-pages@v1`（ソース: `./public_site`）
-  - `actions/upload-pages-artifact@v3`
-  - `actions/deploy-pages@v4`
+  - `build` ジョブ:
+    - `actions/checkout@v7`
+    - `actions/configure-pages@v6`
+    - `actions/jekyll-build-pages@v1`（ソース: `./public_site`）
+    - `actions/upload-pages-artifact@v5`
+  - `deploy` ジョブ（`needs: build`）:
+    - `actions/deploy-pages@v5`
 
 ### 3.4 Mermaid ダイアグラムの自動描画仕様
 GitHub Pages の標準ビルド環境（Jekyll / Cayman）では、Markdown 内の Mermaid コードブロック（` ```mermaid `）が標準でレンダリングされないため、レイアウトテンプレート（`docs/_layouts/default.html`）に Mermaid.js CDN（v10）を組み込んでいます。
