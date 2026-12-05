@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { NovelaidMarkdown } from 'novelaid-markdown';
 import { DocumentViewProps } from '../../types/viewPlugin';
@@ -10,6 +10,8 @@ import './MarkdownPreview.css';
 export const MarkdownPreview: React.FC<DocumentViewProps> = ({ content, path }) => {
   const { openDocument } = useDocument();
   const { effectiveTheme } = useTheme();
+  const openDocumentRef = useRef(openDocument);
+  openDocumentRef.current = openDocument;
 
   // ローカル画像パスを Tauri の asset:// URL へ解決する
   const resolveImageSrc = useCallback(
@@ -69,13 +71,13 @@ export const MarkdownPreview: React.FC<DocumentViewProps> = ({ content, path }) 
         }
 
         try {
-          await openDocument(resolvedPath);
+          await openDocumentRef.current(resolvedPath);
         } catch (err) {
           console.error('Failed to open linked document:', err);
         }
       }
     },
-    [path, openDocument]
+    [path]
   );
 
   return (

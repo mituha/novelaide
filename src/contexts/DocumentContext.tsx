@@ -94,6 +94,9 @@ export const DocumentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     openDocumentsRef.current = openDocuments;
   }, [openDocuments]);
 
+  const activePaneRef = useRef<PaneId>(activePane);
+  activePaneRef.current = activePane;
+
   // 自己保存中のエコー防止用セット
   const savingPathsRef = useRef<Set<string>>(new Set());
 
@@ -333,8 +336,8 @@ export const DocumentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // ファイルを開く（参照カウント式）
   const openDocument = useCallback(
     async (path: string, options?: { paneId?: PaneId; viewMode?: DocumentViewMode }) => {
-      const targetPane = options?.paneId || activePane;
-      const existing = openDocuments.find((doc) => doc.path === path);
+      const targetPane = options?.paneId || activePaneRef.current;
+      const existing = openDocumentsRef.current.find((doc) => doc.path === path);
 
       if (existing) {
         const mode = options?.viewMode || getInitialViewMode(existing.documentType);
@@ -404,7 +407,7 @@ export const DocumentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }));
       setActivePane(targetPane);
     },
-    [activePane, openDocuments, showStatusMessage]
+    [showStatusMessage]
   );
 
   // タブを閉じる（未保存なら自動保存、参照カウントゼロで完全アンロード、右ペインのみ残れば左昇格）
