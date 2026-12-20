@@ -84,3 +84,4 @@
 * [第65回：小説向け図表 novelaidraw の組み込みと依存ライブラリの計画的アップデート](./65_novelaidraw対応novelaid-markdown組み込みと依存ライブラリ更新.md) —— 小説向け4大図表（相関図・家系図・間取り図・プロット図）の解説・novelaid-markdown 0.8.1統合・テーマ/Tauri画像/ストリーミング連携・リスク別依存パッケージ更新の実装
 * [第66回：GitHub Pages デプロイ失敗の謎解き —— Artifacts API の結果整合性と 2 ジョブ分離](./66_GitHubPagesデプロイ失敗の原因究明と2ジョブ分離構成への刷新.md) —— 単一ジョブ内0.5秒参照のレースコンディション解析・build/deploy 2ジョブ分離と最新アクション移行の実装
 * [第67回：小説向け簡易地図 map と強化された間取り図の取り込み —— novelaid-markdown@0.10.0 ＆ novelaidraw@0.17.0 更新](./67_novelaidraw簡易地図と間取り図強化の取り込みとnovelaid-markdown_0_10更新.md) —— 新図種簡易地図(map)と緯度経度ハイブリッド配置・間取り図の円形部屋/階段/捜査現場アイコン強化の取り込み
+* [第68回：スキルパネル図 panel とレーダーチャート radar の直接統合 —— novelaid-markdown@0.11.0 ＆ novelaidraw@0.20.0 更新](./68_novelaidraw均一パネル図とレーダーチャート統合およびnovelaid-markdown_0_11更新.md) —— 均一パネル図(panel)・フロントマターtype指定・radarのnovelaidraw直接描画移行による全7図種対応の取り込み
