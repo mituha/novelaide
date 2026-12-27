@@ -24,9 +24,9 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "^1.4.0",
-    "@earendil-works/pi-ai": "^1.4.0",
-    "@earendil-works/pi-coding-agent": "^1.4.0",
+    "@earendil-works/pi-agent-core": "^1.12.0",
+    "@earendil-works/pi-ai": "^1.12.0",
+    "@earendil-works/pi-coding-agent": "^1.12.0",
     "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^1.16.0",
     "tauri-plugin-novelaid-fs-api": "file:../tauri-plugin-novelaid-fs"
