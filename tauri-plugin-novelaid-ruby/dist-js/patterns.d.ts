@@ -128,6 +128,12 @@ export declare const NOVEL_PATTERNS: {
  * 各機能別パターンの `MONARCH` 定義をスプレッド演算子で統合しています。
  */
 export declare const NOVEL_MONARCH_PATTERNS: {
+    /** パイプありルビ（Monarch用） */
+    RUBY_PIPE: RegExp;
+    /** 漢字ルビ（Monarch用） */
+    RUBY_KANJI: RegExp;
+    /** 傍点（Monarch用） */
+    BOUTEN: RegExp;
     /** セリフ開始（「） */
     DIALOGUE_START: RegExp;
     /** セリフ終了（」） */
@@ -136,12 +142,6 @@ export declare const NOVEL_MONARCH_PATTERNS: {
     DIALOGUE_DOUBLE_START: RegExp;
     /** 二重セリフ終了（』） */
     DIALOGUE_DOUBLE_END: RegExp;
-    /** パイプありルビ（Monarch用） */
-    RUBY_PIPE: RegExp;
-    /** 漢字ルビ（Monarch用） */
-    RUBY_KANJI: RegExp;
-    /** 傍点（Monarch用） */
-    BOUTEN: RegExp;
 };
 /**
  * 括弧ペアの定義インターフェース

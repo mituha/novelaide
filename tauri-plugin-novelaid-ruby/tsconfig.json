@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "target": "es2021",
     "module": "esnext",
     "strict": true,
@@ -11,6 +11,12 @@
     "rootDir": "./guest-js",
     "outDir": "./dist-js"
   },
-  "include": ["guest-js"],
-  "exclude": ["guest-js/__tests__", "dist-js", "node_modules"]
+  "include": [
+    "guest-js"
+  ],
+  "exclude": [
+    "guest-js/__tests__",
+    "dist-js",
+    "node_modules"
+  ]
 }

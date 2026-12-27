@@ -17,16 +17,14 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc --noEmit && rollup -c",
+    "build": "vite build && tsc --declaration --emitDeclarationOnly --outDir dist-js --noEmit false",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0"
   },
   "devDependencies": {
-    "@rollup/plugin-typescript": "^12.0.0",
-    "rollup": "^4.9.6",
-    "tslib": "^2.6.2",
-    "typescript": "^5.3.3"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
