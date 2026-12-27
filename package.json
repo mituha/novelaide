@@ -1,7 +1,7 @@
 {
   "name": "novelaide",
   "private": true,
-  "version": "0.77.2",
+  "version": "0.77.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -38,6 +38,7 @@
     "lucide-react": "^1.96.0",
     "maplibre-gl": "^6.23.1",
     "mermaid": "^13.0.0",
+    "monaco-editor": "^0.58.0",
     "novelaid-markdown": "^0.13.1",
     "novelaidraw-react": "^0.24.1",
     "react": "^19.1.0",
