@@ -1,7 +1,7 @@
 {
   "name": "novelaide",
   "private": true,
-  "version": "0.75.0",
+  "version": "0.76.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -35,14 +35,14 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@terrastruct/d2": "^0.1.33",
-    "lucide-react": "^1.87.0",
-    "maplibre-gl": "^5.24.1",
+    "lucide-react": "^1.96.0",
+    "maplibre-gl": "^5.24.2",
     "mermaid": "^11.17.2",
     "novelaid-markdown": "^0.11.2",
     "novelaidraw-react": "^0.24.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-map-gl": "^8.1.3",
+    "react-map-gl": "^8.2.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "restar-app": "^0.2.2",
@@ -57,12 +57,12 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^6.3.1",
-    "playwright": "^1.65.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "^1.66.1",
     "typescript": "~6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.6",
     "vite-plugin-static-copy": "^4.1.1"
   }
 }
