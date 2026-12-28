@@ -9,6 +9,7 @@ import {
 import { useDocument } from '../../contexts/DocumentContext';
 import { useProject } from '../../contexts/ProjectContext';
 import { fileService } from '../../services/fileService';
+import { setNovelaidDragData } from '../../utils/dragDataTransfer';
 import './BaseMetadataListPanel.css';
 
 interface ResizeState {
@@ -600,6 +601,23 @@ export const BaseMetadataListPanel: React.FC<BaseMetadataListPanelProps> = ({
                         <div
                           key={item.path}
                           className="base-metadata-card"
+                          draggable
+                          onDragStart={(e) => {
+                            setNovelaidDragData(
+                              e.dataTransfer,
+                              {
+                                path: item.path,
+                                isDirectory: false,
+                                name: item.fileName,
+                                fileTitle: fileService.stem(item.path),
+                                title: item.title,
+                                category: item.category,
+                                source: 'metadata-list',
+                                metadata: cache[item.path],
+                              },
+                              'copy'
+                            );
+                          }}
                           onClick={() => openDocument(item.path)}
                           title={`${item.title} (${item.fileName})\n${item.summary || ''}`}
                         >

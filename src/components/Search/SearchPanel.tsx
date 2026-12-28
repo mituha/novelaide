@@ -5,6 +5,8 @@ import { searchRegistry } from '../../core/searchRegistry';
 import { useProject } from '../../contexts/ProjectContext';
 import { useDocument } from '../../contexts/DocumentContext';
 import { Search, FileText } from 'lucide-react';
+import { fileService } from '../../services/fileService';
+import { setNovelaidDragData } from '../../utils/dragDataTransfer';
 import './SearchPanel.css';
 
 export const SearchPanel: React.FC<PanelProps> = () => {
@@ -212,6 +214,20 @@ export const SearchPanel: React.FC<PanelProps> = () => {
           <div key={filePath} className="search-file-group">
             <div
               className="search-file-header"
+              draggable
+              onDragStart={(e) => {
+                setNovelaidDragData(
+                  e.dataTransfer,
+                  {
+                    path: filePath,
+                    isDirectory: false,
+                    name: fileService.basename(filePath),
+                    fileTitle: group.fileTitle,
+                    source: 'search',
+                  },
+                  'copy'
+                );
+              }}
               onClick={() => handleGroupHeaderClick(filePath, group.matches[0])}
             >
               <FileText size={13} style={{ opacity: 0.7 }} />

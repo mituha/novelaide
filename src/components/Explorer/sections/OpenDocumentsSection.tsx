@@ -3,6 +3,7 @@ import { useDocument } from '../../../contexts/DocumentContext';
 import { DocumentIcon } from '../../FileExplorer/DocumentIcon';
 import { ExplorerSectionProps } from '../../../types/explorerPlugin';
 import { X } from 'lucide-react';
+import { setNovelaidDragData } from '../../../utils/dragDataTransfer';
 import './OpenDocumentsSection.css';
 
 export const OpenDocumentsSection: React.FC<ExplorerSectionProps> = () => {
@@ -20,6 +21,21 @@ export const OpenDocumentsSection: React.FC<ExplorerSectionProps> = () => {
           <li
             key={doc.path}
             className={`open-docs-item ${isActive ? 'active' : ''}`}
+            draggable
+            onDragStart={(e) => {
+              setNovelaidDragData(
+                e.dataTransfer,
+                {
+                  path: doc.path,
+                  isDirectory: false,
+                  name: doc.baseName,
+                  fileTitle: doc.fileTitle,
+                  source: 'open-documents',
+                  metadata: doc.metadata,
+                },
+                'copy'
+              );
+            }}
             onClick={() => setActivePath(doc.path)}
             title={doc.path}
           >
