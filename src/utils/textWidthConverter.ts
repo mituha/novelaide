@@ -258,29 +258,65 @@ export interface WidthNumeralOccurrence {
   };
 }
 
-function isHalfAlnumOrHyphen(ch: string): boolean {
+function isHalfAsciiTarget(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  // 0x21..0x7E（ただしルビ用パイプ '|' は除外）
+  return code >= 0x21 && code <= 0x7e && ch !== '|';
+}
+
+function isFullAsciiTarget(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  // 0xFF01..0xFF5E（ただし全角パイプ '｜' は別ルール担当のため除外）
+  return code >= 0xff01 && code <= 0xff5e && ch !== '｜';
+}
+
+function isHalfAlnum(ch: string): boolean {
   const code = ch.charCodeAt(0);
   return (
     (code >= 0x30 && code <= 0x39) || // 0-9
     (code >= 0x41 && code <= 0x5a) || // A-Z
-    (code >= 0x61 && code <= 0x7a) || // a-z
-    ch === '-'
+    (code >= 0x61 && code <= 0x7a) // a-z
   );
 }
 
-function isFullAlnumOrHyphen(ch: string): boolean {
+function isFullAlnum(ch: string): boolean {
   const code = ch.charCodeAt(0);
   return (
     (code >= 0xff10 && code <= 0xff19) || // ０-９
     (code >= 0xff21 && code <= 0xff3a) || // Ａ-Ｚ
-    (code >= 0xff41 && code <= 0xff5a) || // ａ-ｚ
-    ch === '－'
+    (code >= 0xff41 && code <= 0xff5a) // ａ-ｚ
   );
 }
 
+function isAlnumChar(ch: string): boolean {
+  return isHalfAlnum(ch) || isFullAlnum(ch);
+}
+
+function isTargetWidthChar(ch: string): boolean {
+  return isHalfAsciiTarget(ch) || isFullAsciiTarget(ch);
+}
+
 /**
- * 本文中からルビ内（《...》）を除外して、英数字・ハイフン列および漢数字列を抽出します。
- * 校正パネルの「英数・数字」タブでの列挙・可視化・相互変換に使用します。
+ * 装飾・区切り記号の連続塊かどうかを判定します。
+ * 記号のみ（英数字を含まない）で構成され、同一記号が2文字以上連続している場合
+ * （例: ":--------------:", "---", "===", "***", "－－－"）を装飾とみなします。
+ */
+export function isDecorativeSymbolRun(seq: string): boolean {
+  if (seq.length < 2) return false;
+  let hasRepeated = false;
+  for (let i = 0; i < seq.length; i++) {
+    if (isAlnumChar(seq[i])) return false;
+    if (i > 0 && seq[i] === seq[i - 1]) {
+      hasRepeated = true;
+    }
+  }
+  return hasRepeated;
+}
+
+/**
+ * 本文中からルビ内（《...》）および装飾区切り記号（:--------------: 等）を除外して、
+ * 英数字・記号（: - ! ? @ 等）および漢数字列を抽出します。
+ * 校正パネルの「英数・記号」タブでの列挙・可視化・相互変換に使用します。
  */
 export function extractWidthAndNumeralItems(content: string): WidthNumeralOccurrence[] {
   if (!content) return [];
@@ -288,17 +324,16 @@ export function extractWidthAndNumeralItems(content: string): WidthNumeralOccurr
   const lines = content.split(/\r?\n/);
   const items: WidthNumeralOccurrence[] = [];
 
-  // 英数字・ハイフン列（先頭・末尾が英数字、中間に - / － を許容）または漢数字列
-  const tokenRegex =
-    /[0-9A-Za-z０-９Ａ-Ｚａ-ｚ]+(?:[-－][0-9A-Za-z０-９Ａ-Ｚａ-ｚ]+)*|[〇零一二三四五六七八九十百千万億兆]+/g;
+  const kanjiRegex = /^[〇零一二三四五六七八九十百千万億兆]+$/;
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
     const line = lines[lineIdx];
+    const len = line.length;
 
     // 《...》 内の文字位置をマスクして除外する
-    const inRuby = new Array<boolean>(line.length).fill(false);
+    const inRuby = new Array<boolean>(len).fill(false);
     let depth = 0;
-    for (let i = 0; i < line.length; i++) {
+    for (let i = 0; i < len; i++) {
       if (line[i] === '《') {
         depth++;
         inRuby[i] = true;
@@ -310,32 +345,71 @@ export function extractWidthAndNumeralItems(content: string): WidthNumeralOccurr
       }
     }
 
-    tokenRegex.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = tokenRegex.exec(line)) !== null) {
-      const start = match.index;
-      const surface = match[0];
-      const end = start + surface.length;
-
-      // ルビ内のマッチは除外
-      let insideRuby = false;
-      for (let i = start; i < end; i++) {
-        if (inRuby[i]) {
-          insideRuby = true;
-          break;
-        }
+    let i = 0;
+    while (i < len) {
+      if (inRuby[i]) {
+        i++;
+        continue;
       }
-      if (insideRuby) continue;
 
-      const range = {
-        startLine: lineIdx + 1,
-        startColumn: start + 1,
-        endLine: lineIdx + 1,
-        endColumn: end + 1,
-      };
+      const ch = line[i];
 
-      // 漢数字トークン判定
-      if (/^[〇零一二三四五六七八九十百千万億兆]+$/.test(surface)) {
+      // 1. 英数字・ASCII/全角記号の連続塊を抽出
+      if (isTargetWidthChar(ch)) {
+        const start = i;
+        while (i < len && !inRuby[i] && isTargetWidthChar(line[i])) {
+          i++;
+        }
+        const surface = line.slice(start, i);
+
+        // 装飾・区切り記号塊（:--------------: や --- 等）は除外
+        if (isDecorativeSymbolRun(surface)) {
+          continue;
+        }
+
+        let hasHalf = false;
+        let hasFull = false;
+        const breakdown: CharWidthInfo[] = [];
+
+        for (const c of surface) {
+          if (isHalfAsciiTarget(c)) {
+            hasHalf = true;
+            breakdown.push({ char: c, width: 'half' });
+          } else if (isFullAsciiTarget(c)) {
+            hasFull = true;
+            breakdown.push({ char: c, width: 'full' });
+          }
+        }
+
+        const kind: NotationKind =
+          hasHalf && hasFull ? 'mixed' : hasFull ? 'full' : 'half';
+        const normalizedKey = toHalfWidth(surface);
+        const isPureArabicNumber = /^[0-9]+$/.test(normalizedKey);
+
+        items.push({
+          surface,
+          kind,
+          normalizedKey,
+          isPureArabicNumber,
+          hasInconsistency: kind === 'mixed',
+          charBreakdown: kind === 'mixed' ? breakdown : undefined,
+          range: {
+            startLine: lineIdx + 1,
+            startColumn: start + 1,
+            endLine: lineIdx + 1,
+            endColumn: i + 1,
+          },
+        });
+        continue;
+      }
+
+      // 2. 漢数字列を抽出
+      if (kanjiRegex.test(ch)) {
+        const start = i;
+        while (i < len && !inRuby[i] && kanjiRegex.test(line[i])) {
+          i++;
+        }
+        const surface = line.slice(start, i);
         const parsed = parseKanjiNumeral(surface);
         if (parsed !== null) {
           items.push({
@@ -344,45 +418,22 @@ export function extractWidthAndNumeralItems(content: string): WidthNumeralOccurr
             normalizedKey: parsed,
             isPureArabicNumber: false,
             hasInconsistency: false,
-            range,
+            range: {
+              startLine: lineIdx + 1,
+              startColumn: start + 1,
+              endLine: lineIdx + 1,
+              endColumn: i + 1,
+            },
           });
         }
         continue;
       }
 
-      // 英数字・ハイフン列の全角／半角／混在判定
-      let hasHalf = false;
-      let hasFull = false;
-      const breakdown: CharWidthInfo[] = [];
-
-      for (const ch of surface) {
-        if (isHalfAlnumOrHyphen(ch)) {
-          hasHalf = true;
-          breakdown.push({ char: ch, width: 'half' });
-        } else if (isFullAlnumOrHyphen(ch)) {
-          hasFull = true;
-          breakdown.push({ char: ch, width: 'full' });
-        }
-      }
-
-      const kind: NotationKind =
-        hasHalf && hasFull ? 'mixed' : hasFull ? 'full' : 'half';
-      const normalizedKey = toHalfWidth(surface);
-      const isPureArabicNumber = /^[0-9]+$/.test(normalizedKey);
-
-      items.push({
-        surface,
-        kind,
-        normalizedKey,
-        isPureArabicNumber,
-        hasInconsistency: kind === 'mixed',
-        charBreakdown: kind === 'mixed' ? breakdown : undefined,
-        range,
-      });
+      i++;
     }
   }
 
-  // 同一正規化キーに対して異なる表記（例: "２－Ｏ" と "2-O"）が併存している場合にゆれフラグを立てる
+  // 同一正規化キーに対して異なる表記（例: "２－Ｏ" と "2-O"、"：" と ":"）が併存している場合にゆれフラグを立てる
   const variantsByKey = new Map<string, Set<string>>();
   for (const item of items) {
     if (item.kind === 'kanji') continue;
