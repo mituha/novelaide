@@ -34,12 +34,12 @@ fn is_alnum(c: char) -> bool {
 }
 
 fn is_hyphen(c: char) -> bool {
-    c == '-' || c == '－'
+    c == '-' || c == '－' || c == ':' || c == '：'
 }
 
 fn to_half_char(c: char) -> char {
     match c {
-        '０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ' | '－' => {
+        '０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ' | '－' | '：' => {
             char::from_u32((c as u32) - 0xFEE0).unwrap_or(c)
         }
         _ => c,
@@ -48,7 +48,7 @@ fn to_half_char(c: char) -> char {
 
 fn to_full_char(c: char) -> char {
     match c {
-        '0'..='9' | 'A'..='Z' | 'a'..='z' | '-' => {
+        '0'..='9' | 'A'..='Z' | 'a'..='z' | '-' | ':' => {
             char::from_u32((c as u32) + 0xFEE0).unwrap_or(c)
         }
         _ => c,
@@ -147,9 +147,9 @@ impl CalibrationRule for AlphanumericConsistencyRule {
                 let mut full_chars = 0usize;
                 let mut half_chars = 0usize;
                 for &c in &chars[start..end] {
-                    if is_full_alnum(c) || c == '－' {
+                    if is_full_alnum(c) || c == '－' || c == '：' {
                         full_chars += 1;
-                    } else if is_half_alnum(c) || c == '-' {
+                    } else if is_half_alnum(c) || c == '-' || c == ':' {
                         half_chars += 1;
                     }
                 }

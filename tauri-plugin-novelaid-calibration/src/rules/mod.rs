@@ -19,6 +19,7 @@ pub mod doubled_joshi;
 pub mod kanji_open_close;
 pub mod alphanumeric_consistency;
 pub mod ruby_pipe_required;
+pub mod half_width_warning;
 
 use std::collections::HashMap;
 use crate::models::CalibrationIssue;
@@ -42,6 +43,7 @@ pub use self::doubled_joshi::DoubledJoshiRule;
 pub use self::kanji_open_close::KanjiOpenCloseRule;
 pub use self::alphanumeric_consistency::AlphanumericConsistencyRule;
 pub use self::ruby_pipe_required::RubyPipeRequiredRule;
+pub use self::half_width_warning::HalfWidthWarningRule;
 
 /// すべての校正ルールが実装すべき共通 Trait（インターフェース）
 pub trait CalibrationRule: Send + Sync {
@@ -164,6 +166,9 @@ impl RuleRegistry {
 
         // 20. ルビ開始パイプ「|」省略チェック
         registry.register(RubyPipeRequiredRule::default());
+
+        // 21. 半角英数字・記号の警告（校正パネルからON/OFF可能）
+        registry.register(HalfWidthWarningRule::default());
 
         registry
     }

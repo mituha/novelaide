@@ -330,6 +330,15 @@ impl NovelaidCalibration {
 
     /// 文章校正チェックおよび文体比率集計の本実装（ルビ除去自然文での高精度解析＆元位置復元）
     pub fn check_text(&self, text: &str) -> Result<CheckTextResult> {
+        self.check_text_with_settings(text, None)
+    }
+
+    /// ルール ON/OFF 設定を指定して文章校正チェックを実行します
+    pub fn check_text_with_settings(
+        &self,
+        text: &str,
+        enabled_settings: Option<&HashMap<String, bool>>,
+    ) -> Result<CheckTextResult> {
         let stripped = strip_ruby_with_map(text);
         let byte_to_char = build_byte_to_char_index(&stripped.clean_text, stripped.char_map.len());
 
@@ -394,7 +403,7 @@ impl NovelaidCalibration {
             lines: &lines,
             tokens: &analyzed_tokens,
         };
-        let issues = self.rule_registry.check_all(&ctx, None);
+        let issues = self.rule_registry.check_all(&ctx, enabled_settings);
 
         // 頻出語ランキングのソート（出現回数降順、同順位は50音順）
         let mut freq_list: Vec<(String, u32, String)> = word_counts

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use tauri::{command, AppHandle, Runtime};
 use crate::models::*;
 use crate::Result;
@@ -15,8 +16,9 @@ pub(crate) async fn ping<R: Runtime>(
 pub(crate) async fn check_text<R: Runtime>(
     app: AppHandle<R>,
     text: String,
+    enabled_rules: Option<HashMap<String, bool>>,
 ) -> Result<CheckTextResult> {
-    app.novelaid_calibration().check_text(&text)
+    app.novelaid_calibration().check_text_with_settings(&text, enabled_rules.as_ref())
 }
 
 #[command]

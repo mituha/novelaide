@@ -16,9 +16,13 @@ export async function ping(value: string): Promise<string | null> {
   }).then((r) => (r.value ? r.value : null));
 }
 
-export async function checkText(text: string): Promise<CheckTextResult> {
+export async function checkText(
+  text: string,
+  enabledRules?: Record<string, boolean>
+): Promise<CheckTextResult> {
   return await invoke<CheckTextResult>('plugin:novelaid-calibration|check_text', {
     text,
+    enabledRules: enabledRules ?? null,
   });
 }
 
