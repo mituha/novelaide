@@ -10,7 +10,10 @@ import { RubyDialog } from './RubyDialog';
 import { DocumentViewProps } from '../../types/viewPlugin';
 import { formatSmartRuby } from 'tauri-plugin-novelaid-ruby-api';
 import { parseFirstLineRubies } from '../../utils/entityRubyParser';
-import { readNovelaidDragData, isImageExtension } from '../../utils/dragDataTransfer';
+import { readNovelaidDragData } from '../../utils/dragDataTransfer';
+import { resolveDropTextOptions } from '../../core/dropTextRegistry';
+import { DropTextOption } from '../../types/dropText';
+import { DropOptionMenu } from '../Common/DropOptionMenu';
 import './CodeEditor.css';
 
 // Monaco Editor 公式日本語パック (_VSCODE_NLS_MESSAGES) の先行読み込み
@@ -155,6 +158,14 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   // ルビダイアログ用ステート
   const [isRubyDialogOpen, setIsRubyDialogOpen] = useState(false);
   const [selectedText, setSelectedText] = useState('');
+
+  // ドロップ形式選択メニュー用ステート（案A: 候補複数時にドロップ位置へ表示）
+  const [pendingDrop, setPendingDrop] = useState<{
+    clientPos: { x: number; y: number };
+    editorPos: { lineNumber: number; column: number };
+    options: DropTextOption[];
+    title: string;
+  } | null>(null);
 
   // 表示するテキスト（content または value）
   const textValue = content !== undefined ? content : (value ?? '');
@@ -392,10 +403,30 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     const handleCompositionStart = () => setCompositionState(true);
     const handleCompositionEnd = () => setCompositionState(false);
 
-    // ファイルエクスプローラー等からのドラッグ＆ドロップをキャプチャフェーズで捕捉
+    // 指定位置へテキストを挿入してカーソルを末尾へ移動するヘルパー
+    const insertDroppedText = (
+      pos: { lineNumber: number; column: number },
+      textToInsert: string
+    ) => {
+      editor.executeEdits('file-drop', [
+        {
+          range: {
+            startLineNumber: pos.lineNumber,
+            startColumn: pos.column,
+            endLineNumber: pos.lineNumber,
+            endColumn: pos.column,
+          },
+          text: textToInsert,
+          forceMoveMarkers: true,
+        },
+      ]);
+      editor.focus();
+    };
+
+    // ファイルエクスプローラー・メタデータリスト等からのドラッグ＆ドロップをキャプチャフェーズで捕捉
     // ※ dragover は Monaco 標準に任せてドロップ位置カーソル表示を維持し、
     //    drop のみ先取りすることで Monaco 標準の `$0` 混入を防止する
-    const handleDrop = (e: DragEvent) => {
+    const handleDrop = async (e: DragEvent) => {
       const entry = readNovelaidDragData(e.dataTransfer);
       if (!entry) return;
 
@@ -404,40 +435,47 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 
       if (isReadOnly || entry.isDirectory) return;
 
-      const droppedPath = entry.path;
-      const fullName = entry.name || fileService.basename(droppedPath) || droppedPath;
-      const dotIndex = fullName.lastIndexOf('.');
-      const fileTitle = entry.fileTitle || (dotIndex > 0 ? fullName.slice(0, dotIndex) : fullName);
-      const droppedExt = dotIndex > 0 ? fullName.slice(dotIndex + 1).toLowerCase() : '';
-
-      let textToInsert = fileTitle;
-      const isMarkdownTarget = effectiveLanguage === 'markdown' || documentType === 'markdown';
-      if (isMarkdownTarget && path) {
-        const targetDir = parentDir || fileService.dirname(path);
-        const relPath = targetDir
-          ? fileService.computeRelativePath(targetDir, droppedPath)
-          : fullName;
-        const isImg = isImageExtension(droppedExt);
-        textToInsert = `${isImg ? '!' : ''}[${fileTitle}](${relPath})`;
-      }
-
       const target = editor.getTargetAtClientPoint(e.clientX, e.clientY);
       const position = target?.position ?? editor.getPosition();
       if (!position) return;
 
-      editor.executeEdits('file-drop', [
-        {
-          range: {
-            startLineNumber: position.lineNumber,
-            startColumn: position.column,
-            endLineNumber: position.lineNumber,
-            endColumn: position.column,
-          },
-          text: textToInsert,
-          forceMoveMarkers: true,
-        },
-      ]);
-      editor.focus();
+      const editorPos = {
+        lineNumber: position.lineNumber,
+        column: position.column,
+      };
+      const clientPos = { x: e.clientX, y: e.clientY };
+
+      const targetKind =
+        effectiveLanguage === 'markdown' || documentType === 'markdown'
+          ? 'markdown'
+          : effectiveLanguage === 'novel' || documentType === 'novel'
+            ? 'novel'
+            : documentType || 'code';
+
+      try {
+        const { context, options } = await resolveDropTextOptions(entry, {
+          targetKind,
+          targetPath: path || undefined,
+          targetParentDir: parentDir || undefined,
+          projectPath: projectPath || undefined,
+        });
+
+        if (options.length === 0) return;
+
+        // 候補が1件のみの場合は即座に挿入、2件以上の場合はフローティング選択メニュー（案A）を表示
+        if (options.length === 1) {
+          insertDroppedText(editorPos, options[0].insertText);
+        } else {
+          setPendingDrop({
+            clientPos,
+            editorPos,
+            options,
+            title: `${context.fileTitle} の挿入形式`,
+          });
+        }
+      } catch (err) {
+        console.error('[CodeEditor] Failed to resolve drop options:', err);
+      }
     };
 
     if (domNode) {
@@ -651,6 +689,36 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         onConfirm={handleRubyConfirm}
         onCancel={() => setIsRubyDialogOpen(false)}
       />
+      {pendingDrop && (
+        <DropOptionMenu
+          position={pendingDrop.clientPos}
+          options={pendingDrop.options}
+          title={pendingDrop.title}
+          onSelect={(opt) => {
+            const ed = editorRef.current;
+            if (ed) {
+              ed.executeEdits('file-drop', [
+                {
+                  range: {
+                    startLineNumber: pendingDrop.editorPos.lineNumber,
+                    startColumn: pendingDrop.editorPos.column,
+                    endLineNumber: pendingDrop.editorPos.lineNumber,
+                    endColumn: pendingDrop.editorPos.column,
+                  },
+                  text: opt.insertText,
+                  forceMoveMarkers: true,
+                },
+              ]);
+              ed.focus();
+            }
+            setPendingDrop(null);
+          }}
+          onCancel={() => {
+            setPendingDrop(null);
+            editorRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 };
