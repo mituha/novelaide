@@ -40,6 +40,8 @@ import {
 type TabType = 'issues' | 'metrics' | 'ruby' | 'notation';
 type NotationFilterType = 'all' | 'inconsistent' | 'mixed' | 'half' | 'full' | 'kanji';
 
+const HALF_WIDTH_WARNING_STORAGE_KEY = 'novelaide.calibration.halfWidthWarning';
+
 export const CalibrationPanel: React.FC = () => {
   const { activeDocument, updateContent } = useDocument();
   const { showToast } = useNotification();
@@ -50,6 +52,13 @@ export const CalibrationPanel: React.FC = () => {
   const [rubies, setRubies] = useState<RubyCandidate[]>([]);
   const [filterType, setFilterType] = useState<string>('all');
   const [notationFilter, setNotationFilter] = useState<NotationFilterType>('all');
+  const [halfWidthWarningEnabled, setHalfWidthWarningEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(HALF_WIDTH_WARNING_STORAGE_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [showAllFreq, setShowAllFreq] = useState<boolean>(false);
   const [includeSingleCharFreq, setIncludeSingleCharFreq] = useState<boolean>(false);
   const activePathRef = useRef<string | null>(activeDocument?.path ?? null);
@@ -81,7 +90,9 @@ export const CalibrationPanel: React.FC = () => {
         isDictSyncedRef.current = true;
       }
       const [res, rubyRes] = await Promise.all([
-        checkText(activeDocument.content),
+        checkText(activeDocument.content, {
+          'novel-half-width-warning': halfWidthWarningEnabled,
+        }),
         getRubyCandidates(activeDocument.content),
       ]);
       setResult(res);
@@ -102,7 +113,16 @@ export const CalibrationPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeDocument?.path, activeDocument?.content, showToast]);
+  }, [activeDocument?.path, activeDocument?.content, halfWidthWarningEnabled, showToast]);
+
+  const handleToggleHalfWidthWarning = (checked: boolean) => {
+    setHalfWidthWarningEnabled(checked);
+    try {
+      localStorage.setItem(HALF_WIDTH_WARNING_STORAGE_KEY, String(checked));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleManualRefresh = useCallback(async () => {
     await runCalibration(true);
@@ -205,6 +225,8 @@ export const CalibrationPanel: React.FC = () => {
         return { bg: '#ede9fe', color: '#6d28d9', label: '助詞' };
       case 'consistency':
         return { bg: '#fce7f3', color: '#be185d', label: 'ゆれ' };
+      case 'half_width':
+        return { bg: '#ffedd5', color: '#c2410c', label: '半角' };
       default:
         return { bg: '#f1f5f9', color: '#475569', label: '校正' };
     }
@@ -330,26 +352,49 @@ export const CalibrationPanel: React.FC = () => {
           <SpellCheck size={16} color="var(--accent-color, #3b82f6)" />
           <span>校正・解析</span>
         </div>
-        <button
-          onClick={handleManualRefresh}
-          disabled={loading || !activeDocument || !isNovel}
-          title={!isNovel ? '小説（novel）編集時のみ実行可能' : '再検証を実行'}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            padding: '4px 8px',
-            borderRadius: '4px',
-            border: '1px solid var(--border-color, #d1d5db)',
-            backgroundColor: 'var(--bg-primary, #ffffff)',
-            cursor: loading || !activeDocument || !isNovel ? 'not-allowed' : 'pointer',
-            fontSize: '11px',
-            opacity: loading || !activeDocument || !isNovel ? 0.6 : 1,
-          }}
-        >
-          <RefreshCw size={12} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
-          <span>{loading ? '検証中...' : '再検証'}</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <label
+            title="半角英数字・記号（: - @ 等）にエディター波線ワーニングを表示（連続装飾記号は除外）"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '11px',
+              color: 'var(--text-secondary, #4b5563)',
+              cursor: isNovel ? 'pointer' : 'not-allowed',
+              opacity: isNovel ? 1 : 0.5,
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={halfWidthWarningEnabled}
+              disabled={!isNovel}
+              onChange={(e) => handleToggleHalfWidthWarning(e.target.checked)}
+            />
+            <span>半角警告</span>
+          </label>
+          <button
+            onClick={handleManualRefresh}
+            disabled={loading || !activeDocument || !isNovel}
+            title={!isNovel ? '小説（novel）編集時のみ実行可能' : '再検証を実行'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '4px 8px',
+              borderRadius: '4px',
+              border: '1px solid var(--border-color, #d1d5db)',
+              backgroundColor: 'var(--bg-primary, #ffffff)',
+              cursor: loading || !activeDocument || !isNovel ? 'not-allowed' : 'pointer',
+              fontSize: '11px',
+              opacity: loading || !activeDocument || !isNovel ? 0.6 : 1,
+            }}
+          >
+            <RefreshCw size={12} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
+            <span>{loading ? '検証中...' : '再検証'}</span>
+          </button>
+        </div>
       </div>
 
       {/* ファイル情報 */}
@@ -509,7 +554,7 @@ export const CalibrationPanel: React.FC = () => {
           }}
         >
           <Hash size={13} />
-          <span>英数・数字 ({notationItems.length})</span>
+          <span>英数・記号 ({notationItems.length})</span>
         </button>
       </div>
 
@@ -550,6 +595,7 @@ export const CalibrationPanel: React.FC = () => {
               {[
                 { id: 'all', label: 'すべて' },
                 { id: 'novel_style', label: '作法' },
+                { id: 'half_width', label: '半角' },
                 { id: 'consistency', label: 'ゆれ' },
                 { id: 'kanji_open_close', label: '開き' },
                 { id: 'particle_repetition', label: '助詞' },
@@ -1069,7 +1115,7 @@ export const CalibrationPanel: React.FC = () => {
                 lineHeight: '1.4',
               }}
             >
-              本文中の英数字・ハイフン列・漢数字を列挙します（ルビ内は除外）。フォント上で区別しづらい全角・半角をバッジで確認し、個別変換または一括統一できます。
+              本文中の英数字・記号（`:` `-` `!` `?` `@` 等）・漢数字を列挙します（ルビ内および `:--------------:` 等の連続装飾記号は除外）。フォント上で区別しづらい全角・半角をバッジで確認し、個別変換または一括統一できます。
             </div>
 
             {/* フィルターチップ */}
