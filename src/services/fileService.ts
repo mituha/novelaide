@@ -47,6 +47,50 @@ export function getRelativePath(basePath: string, targetPath: string): string {
   return normTarget;
 }
 
+/**
+ * 2つのパス間で `../` を含む正確な POSIX 形式の相対パスを計算します。
+ * Markdown リンク生成等、兄弟ディレクトリや上位ディレクトリへの参照に使用します。
+ */
+export function computeRelativePath(fromDir: string, toPath: string): string {
+  if (!fromDir || !toPath) return toPath.replace(/\\/g, '/');
+
+  const normFrom = fromDir.replace(/\\/g, '/').replace(/\/+$/, '');
+  const normTo = toPath.replace(/\\/g, '/').replace(/\/+$/, '');
+
+  // Windows ドライブレターの抽出・比較（例: "D:"）
+  const fromDriveMatch = normFrom.match(/^([a-zA-Z]:)(?:\/(.*))?$/);
+  const toDriveMatch = normTo.match(/^([a-zA-Z]:)(?:\/(.*))?$/);
+
+  if (fromDriveMatch || toDriveMatch) {
+    if (!fromDriveMatch || !toDriveMatch) {
+      return normTo;
+    }
+    if (fromDriveMatch[1].toLowerCase() !== toDriveMatch[1].toLowerCase()) {
+      return normTo;
+    }
+  }
+
+  const stripRoot = (p: string) => p.replace(/^[a-zA-Z]:/, '').replace(/^\/+/, '');
+  const fromParts = stripRoot(normFrom).split('/').filter(Boolean);
+  const toParts = stripRoot(normTo).split('/').filter(Boolean);
+
+  // 共通プレフィックス長を算出（Windows互換のため大文字小文字を無視して比較）
+  let commonLen = 0;
+  const minLen = Math.min(fromParts.length, toParts.length);
+  while (
+    commonLen < minLen &&
+    fromParts[commonLen].toLowerCase() === toParts[commonLen].toLowerCase()
+  ) {
+    commonLen++;
+  }
+
+  const upCount = fromParts.length - commonLen;
+  const downParts = toParts.slice(commonLen);
+  const relParts = [...Array(upCount).fill('..'), ...downParts];
+
+  return relParts.length > 0 ? relParts.join('/') : '.';
+}
+
 // ブラウザ環境やプレビュー撮影用のモックデータ
 const MOCK_ENTRIES: DirEntry[] = [
   {
@@ -216,6 +260,7 @@ export const fileService = {
   isSamePath,
   isAbsolute,
   getRelativePath,
+  computeRelativePath,
 
   // プロジェクトディレクトリの設定
   async setProjectDirectory(path: string | null): Promise<void> {

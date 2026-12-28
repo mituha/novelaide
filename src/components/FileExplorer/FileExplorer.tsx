@@ -4,6 +4,7 @@ import { DirEntry } from '../../types/document';
 import { DocumentIcon } from './DocumentIcon';
 import { FileContextMenu } from './FileContextMenu';
 import { useFileExplorer } from '../../contexts/FileExplorerContext';
+import { setNovelaidDragData } from '../../utils/dragDataTransfer';
 import './FileExplorer.css';
 
 function getParentDir(p: string): string {
@@ -64,16 +65,17 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const handleDragStart = (e: React.DragEvent, item: DirEntry) => {
     e.stopPropagation();
     setDraggedItem({ path: item.path, isDir: item.isDirectory });
-    e.dataTransfer.setData('text/plain', item.path);
-    e.dataTransfer.setData(
-      'application/x-novelaide-entry',
-      JSON.stringify({
+    setNovelaidDragData(
+      e.dataTransfer,
+      {
         path: item.path,
         isDirectory: item.isDirectory,
         name: item.name,
-      })
+        fileTitle: item.fileTitle,
+        source: 'file-explorer',
+      },
+      'copyMove'
     );
-    e.dataTransfer.effectAllowed = 'copyMove';
   };
 
   const handleDragEnd = () => {

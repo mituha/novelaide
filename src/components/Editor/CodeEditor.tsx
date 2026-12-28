@@ -10,6 +10,7 @@ import { RubyDialog } from './RubyDialog';
 import { DocumentViewProps } from '../../types/viewPlugin';
 import { formatSmartRuby } from 'tauri-plugin-novelaid-ruby-api';
 import { parseFirstLineRubies } from '../../utils/entityRubyParser';
+import { readNovelaidDragData, isImageExtension } from '../../utils/dragDataTransfer';
 import './CodeEditor.css';
 
 // Monaco Editor 公式日本語パック (_VSCODE_NLS_MESSAGES) の先行読み込み
@@ -125,6 +126,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   value,
   content,
   path = '',
+  parentDir,
   baseName,
   extension,
   language,
@@ -387,9 +389,61 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     }
 
     const domNode = editor.getDomNode();
+    const handleCompositionStart = () => setCompositionState(true);
+    const handleCompositionEnd = () => setCompositionState(false);
+
+    // ファイルエクスプローラー等からのドラッグ＆ドロップをキャプチャフェーズで捕捉
+    // ※ dragover は Monaco 標準に任せてドロップ位置カーソル表示を維持し、
+    //    drop のみ先取りすることで Monaco 標準の `$0` 混入を防止する
+    const handleDrop = (e: DragEvent) => {
+      const entry = readNovelaidDragData(e.dataTransfer);
+      if (!entry) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (isReadOnly || entry.isDirectory) return;
+
+      const droppedPath = entry.path;
+      const fullName = entry.name || fileService.basename(droppedPath) || droppedPath;
+      const dotIndex = fullName.lastIndexOf('.');
+      const fileTitle = entry.fileTitle || (dotIndex > 0 ? fullName.slice(0, dotIndex) : fullName);
+      const droppedExt = dotIndex > 0 ? fullName.slice(dotIndex + 1).toLowerCase() : '';
+
+      let textToInsert = fileTitle;
+      const isMarkdownTarget = effectiveLanguage === 'markdown' || documentType === 'markdown';
+      if (isMarkdownTarget && path) {
+        const targetDir = parentDir || fileService.dirname(path);
+        const relPath = targetDir
+          ? fileService.computeRelativePath(targetDir, droppedPath)
+          : fullName;
+        const isImg = isImageExtension(droppedExt);
+        textToInsert = `${isImg ? '!' : ''}[${fileTitle}](${relPath})`;
+      }
+
+      const target = editor.getTargetAtClientPoint(e.clientX, e.clientY);
+      const position = target?.position ?? editor.getPosition();
+      if (!position) return;
+
+      editor.executeEdits('file-drop', [
+        {
+          range: {
+            startLineNumber: position.lineNumber,
+            startColumn: position.column,
+            endLineNumber: position.lineNumber,
+            endColumn: position.column,
+          },
+          text: textToInsert,
+          forceMoveMarkers: true,
+        },
+      ]);
+      editor.focus();
+    };
+
     if (domNode) {
-      domNode.addEventListener('compositionstart', () => setCompositionState(true));
-      domNode.addEventListener('compositionend', () => setCompositionState(false));
+      domNode.addEventListener('compositionstart', handleCompositionStart);
+      domNode.addEventListener('compositionend', handleCompositionEnd);
+      domNode.addEventListener('drop', handleDrop, true);
     }
 
     // 選択テキスト変更イベント
@@ -505,6 +559,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       window.removeEventListener('calibration-issues-update', handleCalibrationIssues);
       window.removeEventListener('editor-jump-to', handleEditorJumpTo);
       window.removeEventListener('novelaide:document-reloaded', handleDocumentReloaded);
+      if (domNode) {
+        domNode.removeEventListener('compositionstart', handleCompositionStart);
+        domNode.removeEventListener('compositionend', handleCompositionEnd);
+        domNode.removeEventListener('drop', handleDrop, true);
+      }
     });
   };
 
