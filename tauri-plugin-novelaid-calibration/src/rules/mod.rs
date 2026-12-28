@@ -17,6 +17,8 @@ pub mod dropping_ra;
 pub mod double_negative;
 pub mod doubled_joshi;
 pub mod kanji_open_close;
+pub mod alphanumeric_consistency;
+pub mod ruby_pipe_required;
 
 use std::collections::HashMap;
 use crate::models::CalibrationIssue;
@@ -38,6 +40,8 @@ pub use self::dropping_ra::DroppingRaRule;
 pub use self::double_negative::DoubleNegativeRule;
 pub use self::doubled_joshi::DoubledJoshiRule;
 pub use self::kanji_open_close::KanjiOpenCloseRule;
+pub use self::alphanumeric_consistency::AlphanumericConsistencyRule;
+pub use self::ruby_pipe_required::RubyPipeRequiredRule;
 
 /// すべての校正ルールが実装すべき共通 Trait（インターフェース）
 pub trait CalibrationRule: Send + Sync {
@@ -154,6 +158,12 @@ impl RuleRegistry {
 
         // 18. 形式名詞・漢字の開きチェック
         registry.register(KanjiOpenCloseRule::default());
+
+        // 19. エピソード内の英数字・記号の全角半角ゆれチェック
+        registry.register(AlphanumericConsistencyRule::default());
+
+        // 20. ルビ開始パイプ「|」省略チェック
+        registry.register(RubyPipeRequiredRule::default());
 
         registry
     }

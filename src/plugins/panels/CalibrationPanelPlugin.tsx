@@ -203,6 +203,8 @@ export const CalibrationPanel: React.FC = () => {
         return { bg: '#fef3c7', color: '#b45309', label: '開き' };
       case 'particle_repetition':
         return { bg: '#ede9fe', color: '#6d28d9', label: '助詞' };
+      case 'consistency':
+        return { bg: '#fce7f3', color: '#be185d', label: 'ゆれ' };
       default:
         return { bg: '#f1f5f9', color: '#475569', label: '校正' };
     }
@@ -548,6 +550,7 @@ export const CalibrationPanel: React.FC = () => {
               {[
                 { id: 'all', label: 'すべて' },
                 { id: 'novel_style', label: '作法' },
+                { id: 'consistency', label: 'ゆれ' },
                 { id: 'kanji_open_close', label: '開き' },
                 { id: 'particle_repetition', label: '助詞' },
               ].map((f) => (
