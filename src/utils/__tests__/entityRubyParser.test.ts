@@ -54,6 +54,21 @@ describe('entityRubyParser', () => {
       const result = await parseFirstLineRubies(content);
       expect(result).not.toBeNull();
       expect(result?.rubyTextFull).toBe('|勝魚《かつお》|武市《ぶし》');
+      expect(result?.parts.map((p) => p.rubyText)).toEqual([
+        '|勝魚《かつお》',
+        '|武市《ぶし》',
+      ]);
+    });
+
+    it('parseFirstLineRubiesでパイプなし見出しにも半角パイプが補完される', async () => {
+      const content = '# 勝魚《かつお》武市《ぶし》\n本文です。';
+      const result = await parseFirstLineRubies(content);
+      expect(result).not.toBeNull();
+      expect(result?.rubyTextFull).toBe('|勝魚《かつお》|武市《ぶし》');
+      expect(result?.parts.map((p) => p.rubyText)).toEqual([
+        '|勝魚《かつお》',
+        '|武市《ぶし》',
+      ]);
     });
 
     it('ルビがない場合はそのまま親文字として返す', () => {

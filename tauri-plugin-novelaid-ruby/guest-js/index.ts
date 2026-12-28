@@ -17,15 +17,71 @@ export function formatRuby(surface: string, ruby: string): string {
 }
 
 /**
- * 全角パイプ（｜）のルビ記法を、半角パイプ（|）に正規化します。
- * 外部から読み込んだテキストや設定資料のルビ記法を半角統一する際に使用します。
+ * 全角パイプ（｜）およびパイプなしルビ（漢字《ルビ》）を、半角パイプ必須形式（|親文字《ルビ》）に正規化します。
+ * - 傍点（《《...》》）はそのまま保持します。
+ * - 既に半角パイプがある場合は二重パイプにせず冪等に動作します。
  *
  * @param text 対象テキスト
- * @returns 半角パイプに統一されたテキスト
+ * @returns 半角パイプ必須形式に正規化されたテキスト
  */
 export function normalizeRubyPipe(text: string): string {
   if (!text) return '';
-  return text.replace(/｜([^|｜\n《》]+《[^《》\n]+》)/g, '|$1');
+  const combined =
+    /《《[^《》\n]+》》|[|｜]([^|｜\n《》]+)《([^《》\n]+)》|([々〇\u4e00-\u9fcf\u3400-\u4dbfヶヵA-Za-z0-9Ａ-Ｚａ-ｚ０-９]+)《([^《》\n]+)》/g;
+  return text.replace(
+    combined,
+    (
+      match: string,
+      pipedSurface: string | undefined,
+      pipedRuby: string | undefined,
+      plainSurface: string | undefined,
+      plainRuby: string | undefined
+    ) => {
+      if (pipedSurface !== undefined && pipedRuby !== undefined) {
+        return formatRuby(pipedSurface, pipedRuby);
+      }
+      if (plainSurface !== undefined && plainRuby !== undefined) {
+        return formatRuby(plainSurface, plainRuby);
+      }
+      // 傍点 《《...》》 はそのまま保持
+      return match;
+    }
+  );
+}
+
+/**
+ * 正規表現を用いて同期的にルビ要素とクリーンテキストを抽出します。
+ * バックエンド（stripRubyWithMap）が利用できない環境でのフォールバック等に使用します。
+ */
+export function parseRubiesSync(text: string): {
+  cleanText: string;
+  rubies: Array<{ surface: string; ruby: string }>;
+} {
+  if (!text) {
+    return { cleanText: '', rubies: [] };
+  }
+
+  const rubies: Array<{ surface: string; ruby: string }> = [];
+  const regex =
+    /《《[^《》\n]+》》|[|｜]([^|｜\n《》]+)《([^《》\n]+)》|([々〇\u4e00-\u9fcf\u3400-\u4dbfヶヵA-Za-z0-9Ａ-Ｚａ-ｚ０-９]+)《([^《》\n]+)》/g;
+
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    if (match[1] !== undefined && match[2] !== undefined) {
+      rubies.push({ surface: match[1].trim(), ruby: match[2].trim() });
+    } else if (match[3] !== undefined && match[4] !== undefined) {
+      rubies.push({ surface: match[3].trim(), ruby: match[4].trim() });
+    }
+  }
+
+  // ルビ記法・傍点を除去してクリーンテキストを作成
+  const cleanText = text
+    .replace(/《《([^《》\n]+)》》/g, '$1')
+    .replace(/[|｜]([^|｜\n《》]+)《[^《》\n]+》/g, '$1')
+    .replace(/([々〇\u4e00-\u9fcf\u3400-\u4dbfヶヵA-Za-z0-9Ａ-Ｚａ-ｚ０-９]+)《[^《》\n]+》/g, '$1')
+    .trim();
+
+  return { cleanText, rubies };
 }
 
 export interface RubySnippetOptions {

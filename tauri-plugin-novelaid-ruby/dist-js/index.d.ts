@@ -11,13 +11,25 @@ export * from './patterns';
  */
 export declare function formatRuby(surface: string, ruby: string): string;
 /**
- * 全角パイプ（｜）のルビ記法を、半角パイプ（|）に正規化します。
- * 外部から読み込んだテキストや設定資料のルビ記法を半角統一する際に使用します。
+ * 全角パイプ（｜）およびパイプなしルビ（漢字《ルビ》）を、半角パイプ必須形式（|親文字《ルビ》）に正規化します。
+ * - 傍点（《《...》》）はそのまま保持します。
+ * - 既に半角パイプがある場合は二重パイプにせず冪等に動作します。
  *
  * @param text 対象テキスト
- * @returns 半角パイプに統一されたテキスト
+ * @returns 半角パイプ必須形式に正規化されたテキスト
  */
 export declare function normalizeRubyPipe(text: string): string;
+/**
+ * 正規表現を用いて同期的にルビ要素とクリーンテキストを抽出します。
+ * バックエンド（stripRubyWithMap）が利用できない環境でのフォールバック等に使用します。
+ */
+export declare function parseRubiesSync(text: string): {
+    cleanText: string;
+    rubies: Array<{
+        surface: string;
+        ruby: string;
+    }>;
+};
 export interface RubySnippetOptions {
     label: string;
     insertText: string;

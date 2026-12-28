@@ -1,4 +1,4 @@
-import { formatSmartRuby } from 'tauri-plugin-novelaid-ruby-api';
+import { formatSmartRuby, normalizeRubyPipe } from 'tauri-plugin-novelaid-ruby-api';
 import type { DropTextContext, DropTextOption, DropTextProvider } from '../../types/dropText';
 
 /** 文字列または配列からトリム済み文字列リストを抽出 */
@@ -110,7 +110,7 @@ export const EntityRubyDropTextProvider: DropTextProvider = {
         options.push({
           id: 'meta-ruby-direct',
           label: 'ルビ付き（メタデータ）',
-          insertText: metaRuby,
+          insertText: normalizeRubyPipe(metaRuby),
           category: 'ルビ・表記',
           priority: baseOffset - 1,
         });
