@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { PanelPlugin } from '../../types/panelPlugin';
 import {
   SpellCheck,
@@ -12,6 +12,7 @@ import {
   Tag,
   ArrowRight,
   LocateFixed,
+  Hash,
 } from 'lucide-react';
 import { useDocument } from '../../contexts/DocumentContext';
 import { useNotification } from '../../contexts/NotificationContext';
@@ -25,8 +26,19 @@ import {
   CalibrationRange,
 } from 'tauri-plugin-novelaid-calibration-api';
 import { formatSmartRuby } from 'tauri-plugin-novelaid-ruby-api';
+import {
+  extractWidthAndNumeralItems,
+  toFullWidth,
+  toHalfWidth,
+  arabicToKanjiPositional,
+  arabicToKanjiDigits,
+  kanjiToArabic,
+  WidthNumeralOccurrence,
+  NotationKind,
+} from '../../utils/textWidthConverter';
 
-type TabType = 'issues' | 'metrics' | 'ruby';
+type TabType = 'issues' | 'metrics' | 'ruby' | 'notation';
+type NotationFilterType = 'all' | 'inconsistent' | 'mixed' | 'half' | 'full' | 'kanji';
 
 export const CalibrationPanel: React.FC = () => {
   const { activeDocument, updateContent } = useDocument();
@@ -37,6 +49,7 @@ export const CalibrationPanel: React.FC = () => {
   const [result, setResult] = useState<CheckTextResult | null>(null);
   const [rubies, setRubies] = useState<RubyCandidate[]>([]);
   const [filterType, setFilterType] = useState<string>('all');
+  const [notationFilter, setNotationFilter] = useState<NotationFilterType>('all');
   const [showAllFreq, setShowAllFreq] = useState<boolean>(false);
   const [includeSingleCharFreq, setIncludeSingleCharFreq] = useState<boolean>(false);
   const activePathRef = useRef<string | null>(activeDocument?.path ?? null);
@@ -196,6 +209,92 @@ export const CalibrationPanel: React.FC = () => {
   };
 
   const isNovel = activeDocument?.documentType === 'novel';
+
+  // 英数・記号・漢数字の列挙リスト
+  const notationItems = useMemo<WidthNumeralOccurrence[]>(() => {
+    if (!isNovel || !activeDocument?.content) return [];
+    return extractWidthAndNumeralItems(activeDocument.content);
+  }, [isNovel, activeDocument?.content]);
+
+  // 同一表記の出現回数マップ（一括統一ボタン表示用）
+  const notationSurfaceCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of notationItems) {
+      map.set(item.surface, (map.get(item.surface) || 0) + 1);
+    }
+    return map;
+  }, [notationItems]);
+
+  const filteredNotationItems = useMemo(() => {
+    return notationItems.filter((item) => {
+      if (notationFilter === 'all') return true;
+      if (notationFilter === 'inconsistent') return item.hasInconsistency;
+      return item.kind === notationFilter;
+    });
+  }, [notationItems, notationFilter]);
+
+  // 英数・数字の個別変換適用
+  const handleReplaceNotation = (item: WidthNumeralOccurrence, converted: string) => {
+    if (!activeDocument || converted === item.surface) return;
+    const lines = activeDocument.content.split('\n');
+    const lineIndex = item.range.startLine - 1;
+    if (lineIndex < 0 || lineIndex >= lines.length) return;
+
+    const targetLine = lines[lineIndex];
+    const startCol = Math.max(0, item.range.startColumn - 1);
+    const endCol = Math.min(targetLine.length, item.range.endColumn - 1);
+    lines[lineIndex] =
+      targetLine.substring(0, startCol) + converted + targetLine.substring(endCol);
+
+    updateContent(activeDocument.path, lines.join('\n'));
+    showToast({
+      type: 'success',
+      message: `表記を変換しました（L${item.range.startLine}）: 「${item.surface}」→「${converted}」`,
+    });
+  };
+
+  // 同一表記の一括統一（ルビ内を除いた抽出範囲を後ろから順に安全置換）
+  const handleReplaceAllNotation = (surface: string, converted: string) => {
+    if (!activeDocument || converted === surface) return;
+    const targets = notationItems
+      .filter((item) => item.surface === surface)
+      .sort(
+        (a, b) =>
+          b.range.startLine - a.range.startLine ||
+          b.range.startColumn - a.range.startColumn
+      );
+    if (targets.length === 0) return;
+
+    const lines = activeDocument.content.split('\n');
+    for (const t of targets) {
+      const lineIndex = t.range.startLine - 1;
+      if (lineIndex < 0 || lineIndex >= lines.length) continue;
+      const targetLine = lines[lineIndex];
+      const startCol = Math.max(0, t.range.startColumn - 1);
+      const endCol = Math.min(targetLine.length, t.range.endColumn - 1);
+      lines[lineIndex] =
+        targetLine.substring(0, startCol) + converted + targetLine.substring(endCol);
+    }
+
+    updateContent(activeDocument.path, lines.join('\n'));
+    showToast({
+      type: 'success',
+      message: `${targets.length} 件を一括変換しました: 「${surface}」→「${converted}」`,
+    });
+  };
+
+  const getNotationBadgeStyle = (kind: NotationKind) => {
+    switch (kind) {
+      case 'mixed':
+        return { bg: '#fee2e2', color: '#dc2626', label: '全半混在' };
+      case 'half':
+        return { bg: '#ffedd5', color: '#c2410c', label: '半角' };
+      case 'full':
+        return { bg: '#dbeafe', color: '#1d4ed8', label: '全角' };
+      case 'kanji':
+        return { bg: '#dcfce7', color: '#15803d', label: '漢数字' };
+    }
+  };
 
   const filteredIssues =
     result?.issues.filter((i) => {
@@ -387,6 +486,28 @@ export const CalibrationPanel: React.FC = () => {
         >
           <BookOpen size={13} />
           <span>ルビ支援 ({rubies.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('notation')}
+          style={{
+            flex: 1,
+            padding: '8px 4px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '4px',
+            border: 'none',
+            borderBottom: activeTab === 'notation' ? '2px solid var(--accent-color, #3b82f6)' : '2px solid transparent',
+            backgroundColor: 'transparent',
+            fontWeight: activeTab === 'notation' ? 600 : 400,
+            color: activeTab === 'notation' ? 'var(--accent-color, #3b82f6)' : 'var(--text-secondary, #6b7280)',
+            cursor: 'pointer',
+            fontSize: '12px',
+          }}
+        >
+          <Hash size={13} />
+          <span>英数・数字 ({notationItems.length})</span>
         </button>
       </div>
 
@@ -834,7 +955,7 @@ export const CalibrationPanel: React.FC = () => {
               })()}
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'ruby' ? (
           /* ルビ支援タブ */
           <div>
             <div
@@ -931,6 +1052,412 @@ export const CalibrationPanel: React.FC = () => {
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* 英数・数字タブ */
+          <div>
+            <div
+              style={{
+                fontSize: '11px',
+                color: 'var(--text-secondary, #6b7280)',
+                marginBottom: '8px',
+                lineHeight: '1.4',
+              }}
+            >
+              本文中の英数字・ハイフン列・漢数字を列挙します（ルビ内は除外）。フォント上で区別しづらい全角・半角をバッジで確認し、個別変換または一括統一できます。
+            </div>
+
+            {/* フィルターチップ */}
+            <div
+              style={{
+                display: 'flex',
+                gap: '4px',
+                marginBottom: '10px',
+                flexWrap: 'wrap',
+              }}
+            >
+              {(
+                [
+                  { id: 'all', label: `すべて (${notationItems.length})` },
+                  {
+                    id: 'inconsistent',
+                    label: `ゆれ (${notationItems.filter((i) => i.hasInconsistency).length})`,
+                  },
+                  {
+                    id: 'mixed',
+                    label: `混在 (${notationItems.filter((i) => i.kind === 'mixed').length})`,
+                  },
+                  {
+                    id: 'half',
+                    label: `半角 (${notationItems.filter((i) => i.kind === 'half').length})`,
+                  },
+                  {
+                    id: 'full',
+                    label: `全角 (${notationItems.filter((i) => i.kind === 'full').length})`,
+                  },
+                  {
+                    id: 'kanji',
+                    label: `漢数字 (${notationItems.filter((i) => i.kind === 'kanji').length})`,
+                  },
+                ] as Array<{ id: NotationFilterType; label: string }>
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setNotationFilter(f.id)}
+                  style={{
+                    padding: '2px 8px',
+                    borderRadius: '12px',
+                    fontSize: '10px',
+                    border: '1px solid var(--border-color, #e5e7eb)',
+                    backgroundColor:
+                      notationFilter === f.id
+                        ? 'var(--accent-color, #3b82f6)'
+                        : 'var(--bg-secondary, #f3f4f6)',
+                    color:
+                      notationFilter === f.id ? '#ffffff' : 'var(--text-secondary, #4b5563)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredNotationItems.length === 0 ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '40px 0',
+                  color: 'var(--text-secondary, #9ca3af)',
+                  gap: '8px',
+                }}
+              >
+                <Hash size={28} opacity={0.4} />
+                <span>該当する英数・数字表記はありません</span>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {filteredNotationItems.map((item, idx) => {
+                  const badge = getNotationBadgeStyle(item.kind);
+                  const sameCount = notationSurfaceCounts.get(item.surface) || 1;
+                  const fullConverted = toFullWidth(item.surface);
+                  const halfConverted = toHalfWidth(item.surface);
+                  const kanjiPos = item.isPureArabicNumber
+                    ? arabicToKanjiPositional(item.surface)
+                    : null;
+                  const kanjiDig =
+                    item.isPureArabicNumber && item.surface.length >= 2
+                      ? arabicToKanjiDigits(item.surface)
+                      : null;
+                  const arabicFull =
+                    item.kind === 'kanji' ? kanjiToArabic(item.surface, 'full') : null;
+                  const arabicHalf =
+                    item.kind === 'kanji' ? kanjiToArabic(item.surface, 'half') : null;
+
+                  return (
+                    <div
+                      key={`${item.range.startLine}-${item.range.startColumn}-${idx}`}
+                      onClick={() => handleJumpToRange(item.range)}
+                      title="クリックしてエディターの該当箇所へジャンプ"
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '6px',
+                        border: item.hasInconsistency
+                          ? '1px solid #f59e0b'
+                          : '1px solid var(--border-color, #e5e7eb)',
+                        backgroundColor: 'var(--bg-secondary, #f9fafb)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        cursor: 'pointer',
+                        transition: 'border-color 0.15s',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '6px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                          <span
+                            style={{
+                              padding: '1px 6px',
+                              borderRadius: '4px',
+                              fontSize: '10px',
+                              fontWeight: 600,
+                              backgroundColor: badge.bg,
+                              color: badge.color,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                          {item.hasInconsistency && item.kind !== 'mixed' && (
+                            <span
+                              style={{
+                                padding: '1px 5px',
+                                borderRadius: '4px',
+                                fontSize: '10px',
+                                fontWeight: 600,
+                                backgroundColor: '#fce7f3',
+                                color: '#be185d',
+                                flexShrink: 0,
+                              }}
+                            >
+                              ゆれ
+                            </span>
+                          )}
+                          <span
+                            style={{
+                              fontWeight: 600,
+                              fontSize: '13px',
+                              fontFamily: 'var(--font-mono, Consolas, monospace)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {item.surface}
+                          </span>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            color: 'var(--text-secondary, #9ca3af)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '2px',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <LocateFixed size={10} opacity={0.7} />
+                          <span>
+                            L{item.range.startLine}:{item.range.startColumn}
+                          </span>
+                        </span>
+                      </div>
+
+                      {/* 全半混在時の文字別内訳表示 */}
+                      {item.charBreakdown && (
+                        <div
+                          style={{
+                            fontSize: '10px',
+                            color: '#b91c1c',
+                            fontFamily: 'var(--font-mono, Consolas, monospace)',
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '4px',
+                          }}
+                        >
+                          {item.charBreakdown.map((cb, cIdx) => (
+                            <span
+                              key={cIdx}
+                              style={{
+                                padding: '0 3px',
+                                borderRadius: '2px',
+                                backgroundColor: cb.width === 'full' ? '#dbeafe' : '#ffedd5',
+                                color: cb.width === 'full' ? '#1d4ed8' : '#c2410c',
+                              }}
+                            >
+                              {cb.char}[{cb.width === 'full' ? '全' : '半'}]
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* 相互変換アクションボタン */}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        {(item.kind === 'half' || item.kind === 'mixed') &&
+                          fullConverted !== item.surface && (
+                            <>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleReplaceNotation(item, fullConverted);
+                                }}
+                                title={`「${fullConverted}」へ変換`}
+                                style={{
+                                  padding: '2px 7px',
+                                  borderRadius: '4px',
+                                  border: '1px solid #bfdbfe',
+                                  backgroundColor: '#eff6ff',
+                                  color: '#1d4ed8',
+                                  fontSize: '10px',
+                                  fontWeight: 500,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                →全角 ({fullConverted})
+                              </button>
+                              {sameCount >= 2 && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleReplaceAllNotation(item.surface, fullConverted);
+                                  }}
+                                  title={`本文内の「${item.surface}」全${sameCount}件を「${fullConverted}」へ一括変換`}
+                                  style={{
+                                    padding: '2px 6px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #93c5fd',
+                                    backgroundColor: '#dbeafe',
+                                    color: '#1e40af',
+                                    fontSize: '10px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  全{sameCount}件→全角
+                                </button>
+                              )}
+                            </>
+                          )}
+
+                        {(item.kind === 'full' || item.kind === 'mixed') &&
+                          halfConverted !== item.surface && (
+                            <>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleReplaceNotation(item, halfConverted);
+                                }}
+                                title={`「${halfConverted}」へ変換`}
+                                style={{
+                                  padding: '2px 7px',
+                                  borderRadius: '4px',
+                                  border: '1px solid #fed7aa',
+                                  backgroundColor: '#fff7ed',
+                                  color: '#c2410c',
+                                  fontSize: '10px',
+                                  fontWeight: 500,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                →半角 ({halfConverted})
+                              </button>
+                              {sameCount >= 2 && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleReplaceAllNotation(item.surface, halfConverted);
+                                  }}
+                                  title={`本文内の「${item.surface}」全${sameCount}件を「${halfConverted}」へ一括変換`}
+                                  style={{
+                                    padding: '2px 6px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #fdba74',
+                                    backgroundColor: '#ffedd5',
+                                    color: '#9a3412',
+                                    fontSize: '10px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  全{sameCount}件→半角
+                                </button>
+                              )}
+                            </>
+                          )}
+
+                        {kanjiPos && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReplaceNotation(item, kanjiPos);
+                            }}
+                            title={`位取り漢数字「${kanjiPos}」へ変換`}
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '4px',
+                              border: '1px solid #bbf7d0',
+                              backgroundColor: '#f0fdf4',
+                              color: '#15803d',
+                              fontSize: '10px',
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            →漢数字 ({kanjiPos})
+                          </button>
+                        )}
+
+                        {kanjiDig && kanjiDig !== kanjiPos && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReplaceNotation(item, kanjiDig);
+                            }}
+                            title={`桁並び漢数字「${kanjiDig}」へ変換`}
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '4px',
+                              border: '1px solid #bbf7d0',
+                              backgroundColor: '#f0fdf4',
+                              color: '#15803d',
+                              fontSize: '10px',
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            →漢(桁) ({kanjiDig})
+                          </button>
+                        )}
+
+                        {arabicFull && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReplaceNotation(item, arabicFull);
+                            }}
+                            title={`全角数字「${arabicFull}」へ変換`}
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '4px',
+                              border: '1px solid #bfdbfe',
+                              backgroundColor: '#eff6ff',
+                              color: '#1d4ed8',
+                              fontSize: '10px',
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            →全角数字 ({arabicFull})
+                          </button>
+                        )}
+
+                        {arabicHalf && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReplaceNotation(item, arabicHalf);
+                            }}
+                            title={`半角数字「${arabicHalf}」へ変換`}
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '4px',
+                              border: '1px solid #fed7aa',
+                              backgroundColor: '#fff7ed',
+                              color: '#c2410c',
+                              fontSize: '10px',
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            →半角数字 ({arabicHalf})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
