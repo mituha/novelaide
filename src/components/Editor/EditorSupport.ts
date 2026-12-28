@@ -6,6 +6,12 @@ import {
   createRubySnippet,
   createBoutenSnippet,
 } from 'tauri-plugin-novelaid-ruby-api';
+import {
+  toFullWidth,
+  toHalfWidth,
+  arabicToKanjiPositional,
+  kanjiToArabic,
+} from '../../utils/textWidthConverter';
 
 /**
  * 小説エディターのドキュメントタイプ別の機能およびMonaco設定を管理するクラス
@@ -353,6 +359,41 @@ export class EditorSupport {
   }
 
   /**
+   * 選択範囲のテキストを変換関数で置換します（未選択時は何もしない）
+   */
+  public static replaceSelection(
+    editor: any,
+    transform: (selectedText: string) => string,
+    label: string = 'transform-selection',
+  ) {
+    const selection = editor.getSelection();
+    const model = editor.getModel();
+    if (!selection || selection.isEmpty() || !model) return;
+
+    const text = model.getValueInRange(selection);
+    if (!text) return;
+
+    const converted = transform(text);
+    if (converted === text) return;
+
+    const range = {
+      startLineNumber: selection.startLineNumber,
+      startColumn: selection.startColumn,
+      endLineNumber: selection.endLineNumber,
+      endColumn: selection.endColumn,
+    };
+
+    editor.executeEdits(label, [
+      {
+        identifier: { major: 1, minor: 1 },
+        range,
+        text: converted,
+        forceMoveMarkers: true,
+      },
+    ]);
+  }
+
+  /**
    * カーソル位置に単語を挿入します（選択範囲を上書き）
    */
   public static insertWord(
@@ -454,6 +495,62 @@ export class EditorSupport {
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 2.2,
         run: () => this.insertWord(editor, '……', 'insert-ellipsis'),
+      });
+
+      // --- 選択文字の相互変換メニュー（全角／半角・漢数字） ---
+      editor.addAction({
+        id: 'convert-to-full-width',
+        label: '選択文字を全角に変換（英数字・記号・空白）',
+        precondition: 'editorHasSelection',
+        contextMenuGroupId: '2_conversion',
+        contextMenuOrder: 1.1,
+        run: () => this.replaceSelection(editor, toFullWidth, 'convert-to-full-width'),
+      });
+
+      editor.addAction({
+        id: 'convert-to-half-width',
+        label: '選択文字を半角に変換（英数字・記号・パイプ）',
+        precondition: 'editorHasSelection',
+        contextMenuGroupId: '2_conversion',
+        contextMenuOrder: 1.2,
+        run: () => this.replaceSelection(editor, toHalfWidth, 'convert-to-half-width'),
+      });
+
+      editor.addAction({
+        id: 'convert-arabic-to-kanji',
+        label: '選択文字のアラビア数字を漢数字に変換',
+        precondition: 'editorHasSelection',
+        contextMenuGroupId: '2_conversion',
+        contextMenuOrder: 1.3,
+        run: () => this.replaceSelection(editor, arabicToKanjiPositional, 'convert-arabic-to-kanji'),
+      });
+
+      editor.addAction({
+        id: 'convert-kanji-to-arabic-full',
+        label: '選択文字の漢数字を全角数字に変換',
+        precondition: 'editorHasSelection',
+        contextMenuGroupId: '2_conversion',
+        contextMenuOrder: 1.4,
+        run: () =>
+          this.replaceSelection(
+            editor,
+            (s) => kanjiToArabic(s, 'full'),
+            'convert-kanji-to-arabic-full'
+          ),
+      });
+
+      editor.addAction({
+        id: 'convert-kanji-to-arabic-half',
+        label: '選択文字の漢数字を半角数字に変換',
+        precondition: 'editorHasSelection',
+        contextMenuGroupId: '2_conversion',
+        contextMenuOrder: 1.5,
+        run: () =>
+          this.replaceSelection(
+            editor,
+            (s) => kanjiToArabic(s, 'half'),
+            'convert-kanji-to-arabic-half'
+          ),
       });
     }
   }
