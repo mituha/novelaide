@@ -8,7 +8,11 @@ export type CheckTextResult = { issues: Array<CalibrationIssue>, frequencies: Ar
 
 export type FrequencyItem = { word: string, count: number, pos: string, };
 
-export type ProjectDictionaryEntry = { surface: string, pos: string | null, reading: string | null, };
+export type ProjectDictionaryEntry = { surface: string, pos: string | null, reading: string | null, 
+/**
+ * ルビ候補としてそのまま使用する元の表記（カタカナ・ひらがな・混在を保持）
+ */
+ruby?: string, };
 
 export type RubyCandidate = { surface: string, ruby: string, range: CalibrationRange, };
 

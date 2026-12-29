@@ -26,10 +26,10 @@ export const RubyDialog: React.FC<RubyDialogProps> = ({
     setRuby('');
     setSuggestedRuby(null);
 
-    // 形態素解析による読み自動推測（漢字を含む場合）
+    // 形態素解析・プロジェクト辞書による読み自動推測
     const fetchRubyCandidate = async () => {
       try {
-        if (/[\u4E00-\u9FFF]/.test(initialText)) {
+        if (initialText.trim().length > 0) {
           const candidates = await getRubyCandidates(initialText);
           if (candidates && candidates.length > 0) {
             // 最も適した候補（完全一致または先頭候補）

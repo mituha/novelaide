@@ -542,6 +542,12 @@ export const fileService = {
         );
       };
 
+      const normalizeRawRuby = (s?: string | null): string | undefined => {
+        if (!s) return undefined;
+        const cleaned = s.trim();
+        return cleaned ? cleaned : undefined;
+      };
+
       // 1. エンティティ（人名・地名・用語など）
       if (ctx.entities && Array.isArray(ctx.entities)) {
         for (const entity of ctx.entities) {
@@ -553,6 +559,7 @@ export const fileService = {
           }
 
           const reading = toKatakana(entity.reading);
+          const ruby = normalizeRawRuby(entity.reading);
 
           // 代表名
           const name = entity.name?.trim();
@@ -561,6 +568,7 @@ export const fileService = {
               surface: name,
               pos,
               reading,
+              ruby,
             });
           }
 
@@ -573,6 +581,7 @@ export const fileService = {
                   surface: trimmedAlias,
                   pos,
                   reading: null,
+                  ruby: undefined,
                 });
               }
             }
@@ -580,18 +589,32 @@ export const fileService = {
         }
       }
 
-      // 2. ルビ辞書
+      // 2. ルビ辞書（カタカナ等の元表記をそのまま保持）
       if (ctx.rubyDictionary && Array.isArray(ctx.rubyDictionary)) {
         for (const rubyEntry of ctx.rubyDictionary) {
           const surface = rubyEntry.surface?.trim();
-          if (!surface || entriesMap.has(surface)) continue;
+          if (!surface) continue;
 
           const reading = toKatakana(rubyEntry.canonicalRuby);
+          const ruby = normalizeRawRuby(rubyEntry.canonicalRuby);
+
+          const existing = entriesMap.get(surface);
+          if (existing) {
+            // エンティティ側で読み・ルビが未設定ならルビ辞書から補完
+            if (!existing.reading && reading) {
+              existing.reading = reading;
+            }
+            if (!existing.ruby && ruby) {
+              existing.ruby = ruby;
+            }
+            continue;
+          }
 
           entriesMap.set(surface, {
             surface,
             pos: "名詞,固有名詞,一般,*",
             reading,
+            ruby,
           });
         }
       }

@@ -71,6 +71,10 @@ pub struct ProjectDictionaryEntry {
     pub surface: String,
     pub pos: Option<String>,
     pub reading: Option<String>,
+    /// ルビ候補としてそのまま使用する元の表記（カタカナ・ひらがな・混在を保持）
+    #[serde(default)]
+    #[ts(optional)]
+    pub ruby: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

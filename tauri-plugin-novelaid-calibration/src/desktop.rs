@@ -93,6 +93,7 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
 pub struct NovelaidCalibration {
     dictionary: Arc<Dictionary>,
     segmenter: Arc<RwLock<Segmenter>>,
+    project_rubies: Arc<RwLock<HashMap<String, String>>>,
     rule_registry: Arc<RuleRegistry>,
 }
 
@@ -195,6 +196,7 @@ impl NovelaidCalibration {
         Ok(Self {
             dictionary: Arc::new(dictionary),
             segmenter: Arc::new(RwLock::new(segmenter)),
+            project_rubies: Arc::new(RwLock::new(HashMap::new())),
             rule_registry: Arc::new(rule_registry),
         })
     }
@@ -218,7 +220,28 @@ impl NovelaidCalibration {
     /// プロジェクトの固有名詞・用語・ルビ辞書エントリを動的に反映し Segmenter を再構築する
     pub fn update_project_dictionary(&self, entries: &[ProjectDictionaryEntry]) -> Result<()> {
         let custom_csv = format_user_dict_csv(entries);
-        self.reload_user_dictionary(Some(&custom_csv))
+        self.reload_user_dictionary(Some(&custom_csv))?;
+
+        let mut ruby_map = HashMap::new();
+        for entry in entries {
+            let surface = entry.surface.trim();
+            if surface.is_empty() {
+                continue;
+            }
+            if let Some(raw_ruby) = entry.ruby.as_deref() {
+                let trimmed = raw_ruby.trim();
+                if !trimmed.is_empty() {
+                    ruby_map.insert(surface.to_string(), trimmed.to_string());
+                }
+            }
+        }
+
+        let mut rubies_lock = self
+            .project_rubies
+            .write()
+            .map_err(|e| Error::Other(e.to_string()))?;
+        *rubies_lock = ruby_map;
+        Ok(())
     }
 
     pub fn ping(&self, payload: PingRequest) -> Result<PingResponse> {
@@ -274,6 +297,10 @@ impl NovelaidCalibration {
         let byte_to_char = build_byte_to_char_index(&stripped.clean_text, stripped.char_map.len());
 
         let segmenter = self.segmenter.read().map_err(|e| Error::Other(e.to_string()))?;
+        let project_rubies = self
+            .project_rubies
+            .read()
+            .map_err(|e| Error::Other(e.to_string()))?;
         let mut tokens = segmenter
             .segment(Cow::Borrowed(&stripped.clean_text))
             .map_err(|e| Error::Lindera(e.to_string()))?;
@@ -286,39 +313,50 @@ impl NovelaidCalibration {
             let byte_start = t.byte_start;
             let byte_end = t.byte_end;
 
-            // 漢字を含む2文字以上の単語を対象とする
-            if surface.chars().count() >= 2 && contains_kanji(&surface) {
-                let details = t.details();
-                if let Some(&katakana_reading) = details.get(7) {
-                    if katakana_reading != "*" {
-                        let hiragana = katakana_to_hiragana(katakana_reading);
+            // プロジェクト辞書に明示的なルビがある語句、または漢字を含む2文字以上の単語を対象とする
+            let project_ruby = project_rubies.get(&surface);
+            if project_ruby.is_some() || (surface.chars().count() >= 2 && contains_kanji(&surface)) {
+                let candidate_ruby = if let Some(exact_ruby) = project_ruby {
+                    // プロジェクト辞書・ルビ辞書に登録された表記（カタカナ・ひらがな・混在）をそのまま維持
+                    Some(exact_ruby.clone())
+                } else {
+                    // 一般漢字（IPADIC 組み込み辞書由来）は従来通りひらがなへ変換
+                    let details = t.details();
+                    details.get(7).and_then(|&katakana_reading| {
+                        if katakana_reading != "*" {
+                            Some(katakana_to_hiragana(katakana_reading))
+                        } else {
+                            None
+                        }
+                    })
+                };
 
-                        // 表層形と同じ（ひらがなのみ等）でなく、まだ未登録の語句
-                        if hiragana != surface && !seen_words.contains(&surface) {
-                            let (start_line, start_col, end_line, end_col) =
-                                resolve_source_range(&stripped.char_map, &byte_to_char, byte_start, byte_end);
+                if let Some(ruby) = candidate_ruby {
+                    // 表層形と同じ（ひらがなのみ等）でなく、まだ未登録の語句
+                    if ruby != surface && !seen_words.contains(&surface) {
+                        let (start_line, start_col, end_line, end_col) =
+                            resolve_source_range(&stripped.char_map, &byte_to_char, byte_start, byte_end);
 
-                            // 既にルビが振られている語句（existing_rubies）と重複しているか判定
-                            let is_already_rubied = stripped.existing_rubies.iter().any(|r| {
-                                r.start.line == start_line
-                                    && r.start.column <= start_col
-                                    && end_col <= r.end.column
+                        // 既にルビが振られている語句（existing_rubies）と重複しているか判定
+                        let is_already_rubied = stripped.existing_rubies.iter().any(|r| {
+                            r.start.line == start_line
+                                && r.start.column <= start_col
+                                && end_col <= r.end.column
+                        });
+
+                        if !is_already_rubied {
+                            seen_words.insert(surface.clone());
+
+                            candidates.push(RubyCandidate {
+                                surface,
+                                ruby,
+                                range: CalibrationRange {
+                                    start_line,
+                                    start_column: start_col,
+                                    end_line,
+                                    end_column: end_col,
+                                },
                             });
-
-                            if !is_already_rubied {
-                                seen_words.insert(surface.clone());
-
-                                candidates.push(RubyCandidate {
-                                    surface,
-                                    ruby: hiragana,
-                                    range: CalibrationRange {
-                                        start_line,
-                                        start_column: start_col,
-                                        end_line,
-                                        end_column: end_col,
-                                    },
-                                });
-                            }
                         }
                     }
                 }
@@ -708,11 +746,13 @@ mod tests {
                 surface: "東雲美羽".to_string(),
                 pos: Some("名詞,固有名詞,人名,一般".to_string()),
                 reading: Some("シノノメミウ".to_string()),
+                ruby: Some("しののめみう".to_string()),
             },
             ProjectDictionaryEntry {
                 surface: "アルテリア帝国".to_string(),
                 pos: Some("名詞,固有名詞,地域,一般".to_string()),
                 reading: Some("アルテリアテイコク".to_string()),
+                ruby: Some("アルテリアていこく".to_string()),
             },
         ];
         cal.update_project_dictionary(&entries).unwrap();
@@ -755,5 +795,61 @@ mod tests {
             "「？　」で文が正しく区切られ、助詞「の」連続が誤検知されないこと: {:?}",
             joshi_issues
         );
+    }
+
+    #[test]
+    fn test_ruby_candidates_preserve_katakana_from_project_dict() {
+        let cal = NovelaidCalibration::new().expect("Failed to create test calibration instance");
+
+        let entries = vec![
+            ProjectDictionaryEntry {
+                surface: "探索者".to_string(),
+                pos: Some("名詞,固有名詞,一般,*".to_string()),
+                reading: Some("シーカー".to_string()),
+                ruby: Some("シーカー".to_string()),
+            },
+            ProjectDictionaryEntry {
+                surface: "遺物".to_string(),
+                pos: Some("名詞,固有名詞,一般,*".to_string()),
+                reading: Some("レリック".to_string()),
+                ruby: Some("レリック".to_string()),
+            },
+            ProjectDictionaryEntry {
+                surface: "東雲美羽".to_string(),
+                pos: Some("名詞,固有名詞,人名,一般".to_string()),
+                reading: Some("シノノメミウ".to_string()),
+                ruby: Some("しののめみう".to_string()),
+            },
+            ProjectDictionaryEntry {
+                surface: "剣".to_string(),
+                pos: Some("名詞,固有名詞,一般,*".to_string()),
+                reading: Some("ソード".to_string()),
+                ruby: Some("ソード".to_string()),
+            },
+        ];
+        cal.update_project_dictionary(&entries).unwrap();
+
+        // 1. 単体語句（「探索者」→ カタカナのまま「シーカー」）
+        let single = cal.get_ruby_candidates("探索者").unwrap();
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].surface, "探索者");
+        assert_eq!(single[0].ruby, "シーカー");
+
+        // 2. 本文中でのカタカナ・ひらがな・一般漢字の共存確認
+        let text = "探索者の東雲美羽は遺物の剣を持ち、関西国際空港へ向かった。";
+        let candidates = cal.get_ruby_candidates(text).unwrap();
+
+        let find_ruby = |surface: &str| {
+            candidates
+                .iter()
+                .find(|c| c.surface == surface)
+                .map(|c| c.ruby.as_str())
+        };
+
+        assert_eq!(find_ruby("探索者"), Some("シーカー"));
+        assert_eq!(find_ruby("遺物"), Some("レリック"));
+        assert_eq!(find_ruby("剣"), Some("ソード"));
+        assert_eq!(find_ruby("東雲美羽"), Some("しののめみう"));
+        assert_eq!(find_ruby("関西国際空港"), Some("かんさいこくさいくうこう"));
     }
 }
