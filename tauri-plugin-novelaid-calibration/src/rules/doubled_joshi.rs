@@ -1,5 +1,6 @@
 use crate::models::{CalibrationIssue, CalibrationRange};
 use crate::rules::context::{AnalyzedToken, CalibrationContext};
+use crate::rules::sentence::{is_sentence_delimiter_token, is_sentence_end_punct};
 use crate::rules::CalibrationRule;
 
 /// 助詞連続・重複ルール
@@ -39,17 +40,7 @@ impl DoubledJoshiRule {
 
     /// トークンが文の境界（デリミタ）であるかを判定
     fn is_sentence_delimiter(token: &AnalyzedToken) -> bool {
-        let s = token.surface.as_str();
-        if s == "。" || token.pos_sub1 == "句点" {
-            return true;
-        }
-        if s == "！" || s == "？" || s == "!" || s == "?" || s == "！？" || s == "？！" {
-            return true;
-        }
-        if s == "「" || s == "」" || s == "『" || s == "』" {
-            return true;
-        }
-        false
+        is_sentence_delimiter_token(token.surface.as_str(), token.pos_sub1.as_str())
     }
 
     /// 形態素解析トークンを文（Sentence）ごとにグループ化
@@ -116,7 +107,7 @@ impl DoubledJoshiRule {
     /// トークン情報が存在しない場合のフォールバック（文字列・文単位分割）
     fn check_fallback(&self, ctx: &CalibrationContext) -> Vec<CalibrationIssue> {
         let mut issues = Vec::new();
-        let delims = ['。', '！', '？', '!', '?', '」', '』'];
+        let is_delim_char = |c: char| is_sentence_end_punct(c) || c == '」' || c == '』';
 
         for (line_idx, line) in ctx.lines.iter().enumerate() {
             let line_num = (line_idx + 1) as u32;
@@ -130,7 +121,7 @@ impl DoubledJoshiRule {
                     sentence_count += 1;
                 }
 
-                if delims.contains(&ch) {
+                if is_delim_char(ch) {
                     if sentence_count > self.max_allowed {
                         issues.push(CalibrationIssue {
                             id: format!("doubled-joshi-{}-{}-{}", self.target_char, line_num, sentence_start_col),

@@ -738,4 +738,22 @@ mod tests {
         assert!(empire_freq.is_some());
         assert_eq!(empire_freq.unwrap().count, 1);
     }
+
+    #[test]
+    fn test_question_space_sentence_boundary_no_false_doubled_joshi() {
+        let cal = NovelaidCalibration::new().unwrap();
+        let text = "「限定的だぞ。そもそも、|遺物《レリック》は魔道具、魔導具の上位、いや、ほぼ別物と言っていいほどレアなアイテムだったことを失念してないか？　そのうえ、顕現型の|遺物《レリック》となると、それこそアイテムボックス系のアイテムより手に入りにくい。つまり、『アイテムボックス』スキル習得のための前提条件よりマジックバッグなどを取得する方が簡単なわけだ」";
+        let result = cal.check_text(text).unwrap();
+        let joshi_issues: Vec<_> = result
+            .issues
+            .iter()
+            .filter(|i| i.rule_id == "no-doubled-joshi")
+            .collect();
+        assert_eq!(
+            joshi_issues.len(),
+            0,
+            "「？　」で文が正しく区切られ、助詞「の」連続が誤検知されないこと: {:?}",
+            joshi_issues
+        );
+    }
 }

@@ -1,6 +1,7 @@
 use crate::models::{CalibrationIssue, CalibrationRange};
 use crate::rules::brackets::{is_closing_bracket, is_opening_bracket};
 use crate::rules::context::CalibrationContext;
+use crate::rules::sentence::is_sentence_end_punct;
 use crate::rules::CalibrationRule;
 
 /// 文末の終止形カテゴリ
@@ -88,10 +89,27 @@ impl SentenceEndRepetitionRule {
             if !in_bracket {
                 current_segment.push(ch);
 
-                // 句点「。」で文の区切りとみなす
-                if ch == '。' {
-                    let before_period = current_segment[..current_segment.len() - '。'.len_utf8()].trim();
-                    let kind = Self::classify_ending(before_period);
+                // 句点「。」および感嘆符・疑問符（！・？・!・?）で文の区切りとみなす
+                // 連続する終端記号（例: 「！？」「？！」）は最後の文字で1回だけ確定する
+                if is_sentence_end_punct(ch) {
+                    let next_is_end_punct = chars
+                        .get(i + 1)
+                        .copied()
+                        .map(is_sentence_end_punct)
+                        .unwrap_or(false);
+                    if next_is_end_punct {
+                        continue;
+                    }
+
+                    let kind = if ch == '。' {
+                        let before_period = current_segment
+                            .trim_end_matches(is_sentence_end_punct)
+                            .trim();
+                        Self::classify_ending(before_period)
+                    } else {
+                        // 感嘆符・疑問符終端は単調な「〜た。」連続リズムを区切るため Other とする
+                        SentenceEndKind::Other
+                    };
 
                     let end_col = (i + 1) as u32;
 
@@ -249,5 +267,22 @@ mod tests {
         assert_eq!(issues[1].range.start_line, 4);
         assert!(issues[0].message.contains("3 回連続"));
         assert!(issues[1].message.contains("4 回連続"));
+    }
+
+    #[test]
+    fn test_sentence_end_repetition_splits_on_exclamation_and_question() {
+        let rule = SentenceEndRepetitionRule::default();
+        let lines = vec![
+            "彼は立ち上がった。周囲を見回した。本当か？　彼は歩き出した。そのまま進んだ。",
+            "驚いた！　彼は叫んだ。再び静かになった。",
+        ];
+        let ctx = CalibrationContext {
+            text: "",
+            lines: &lines,
+            tokens: &[],
+        };
+        // 「本当か？　」および「驚いた！　」で文末連続がリセットされるため3連続は発生しない
+        let issues = rule.check(&ctx);
+        assert_eq!(issues.len(), 0);
     }
 }
