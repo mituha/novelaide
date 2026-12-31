@@ -852,4 +852,20 @@ mod tests {
         assert_eq!(find_ruby("東雲美羽"), Some("しののめみう"));
         assert_eq!(find_ruby("関西国際空港"), Some("かんさいこくさいくうこう"));
     }
+
+    #[test]
+    fn test_standalone_pipe_rule_integration() {
+        let cal = NovelaidCalibration::new().unwrap();
+        let text = "　|探索者《シーカー》は|迷宮へ挑んだ。";
+        let result = cal.check_text(text).unwrap();
+        let pipe_issues: Vec<_> = result
+            .issues
+            .iter()
+            .filter(|i| i.rule_id == "novel-no-standalone-pipe")
+            .collect();
+        assert_eq!(pipe_issues.len(), 1);
+        assert_eq!(pipe_issues[0].range.start_line, 1);
+        assert_eq!(pipe_issues[0].range.start_column, 13);
+        assert_eq!(pipe_issues[0].range.end_column, 14);
+    }
 }

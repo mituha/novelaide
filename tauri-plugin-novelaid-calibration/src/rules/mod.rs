@@ -20,6 +20,7 @@ pub mod doubled_joshi;
 pub mod kanji_open_close;
 pub mod alphanumeric_consistency;
 pub mod ruby_pipe_required;
+pub mod standalone_pipe;
 pub mod half_width_warning;
 
 use std::collections::HashMap;
@@ -44,6 +45,7 @@ pub use self::doubled_joshi::DoubledJoshiRule;
 pub use self::kanji_open_close::KanjiOpenCloseRule;
 pub use self::alphanumeric_consistency::AlphanumericConsistencyRule;
 pub use self::ruby_pipe_required::RubyPipeRequiredRule;
+pub use self::standalone_pipe::StandalonePipeRule;
 pub use self::half_width_warning::HalfWidthWarningRule;
 
 /// すべての校正ルールが実装すべき共通 Trait（インターフェース）
@@ -168,7 +170,10 @@ impl RuleRegistry {
         // 20. ルビ開始パイプ「|」省略チェック
         registry.register(RubyPipeRequiredRule::default());
 
-        // 21. 半角英数字・記号の警告（校正パネルからON/OFF可能）
+        // 21. 単独パイプ「|」禁止チェック（ルビ記法以外の単独パイプを検出）
+        registry.register(StandalonePipeRule::default());
+
+        // 22. 半角英数字・記号の警告（校正パネルからON/OFF可能）
         registry.register(HalfWidthWarningRule::default());
 
         registry
