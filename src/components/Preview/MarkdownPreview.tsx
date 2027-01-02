@@ -4,6 +4,8 @@ import { NovelaidMarkdown } from 'novelaid-markdown';
 import { DocumentViewProps } from '../../types/viewPlugin';
 import { useDocument } from '../../contexts/DocumentContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { resolveRelativePath } from '../../services/fileService';
+import { resolveMarkdownLinkPath } from '../../utils/markdownLinkUtils';
 import { FileText } from 'lucide-react';
 import './MarkdownPreview.css';
 
@@ -33,14 +35,9 @@ export const MarkdownPreview: React.FC<DocumentViewProps> = ({ content, path }) 
         // デコード失敗時はそのまま
       }
 
-      const isAbsolute = decodedSrc.startsWith('/') || /^[a-zA-Z]:/.test(decodedSrc);
-      let fullPath = decodedSrc;
-
-      if (!isAbsolute && currentFilePath) {
-        const dir = currentFilePath.replace(/[\\/][^\\/]+$/, '');
-        const separator = currentFilePath.includes('\\') ? '\\' : '/';
-        fullPath = `${dir}${separator}${decodedSrc}`.replace(/[\\/]+/g, separator);
-      }
+      const fullPath = currentFilePath
+        ? resolveRelativePath(currentFilePath, decodedSrc)
+        : decodedSrc;
 
       return convertFileSrc(fullPath);
     },
@@ -53,22 +50,8 @@ export const MarkdownPreview: React.FC<DocumentViewProps> = ({ content, path }) 
       if (url.startsWith('http://') || url.startsWith('https://')) {
         window.open(url, '_blank');
       } else if (path) {
-        let decodedUrl = url;
-        try {
-          decodedUrl = decodeURIComponent(url);
-        } catch (e) {
-          // デコード失敗時はそのまま
-        }
-
-        const isAbsolute = decodedUrl.startsWith('/') || /^[a-zA-Z]:/.test(decodedUrl);
-        let resolvedPath = decodedUrl;
-
-        if (!isAbsolute) {
-          // 相対パスの解決
-          const dir = path.replace(/[\\/][^\\/]+$/, '');
-          const separator = path.includes('\\') ? '\\' : '/';
-          resolvedPath = `${dir}${separator}${decodedUrl}`.replace(/[\\/]+/g, separator);
-        }
+        const resolvedPath = resolveMarkdownLinkPath(path, url);
+        if (!resolvedPath) return;
 
         try {
           await openDocumentRef.current(resolvedPath);
