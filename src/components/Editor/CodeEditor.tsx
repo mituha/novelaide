@@ -658,7 +658,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           lineNumbers: settings.editorLineNumbers || 'on',
           renderWhitespace: 'all',
           renderControlCharacters: true,
-          scrollBeyondLastLine: false,
+          scrollBeyondLastLine: true,
           smoothScrolling: true,
           cursorSurroundingLines: 5,
           automaticLayout: true,
