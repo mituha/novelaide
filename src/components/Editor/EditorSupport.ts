@@ -55,7 +55,7 @@ export class EditorSupport {
 
     // 1. Markdown 相対リンクプロバイダ（パス部分のみをリンク範囲とし、Ctrl+Click で開く）
     monaco.languages.registerLinkProvider('markdown', {
-      provideLinks: (model) => {
+      provideLinks: (model: any) => {
         const currentFilePath = this.modelFilePathMap.get(model);
         if (!currentFilePath) {
           return { links: [] };
@@ -91,7 +91,7 @@ export class EditorSupport {
 
     // 2. カスタムリンクオープナー（novelaid-doc:// をアプリ内のドキュメント切り替えへ委譲）
     monaco.editor.registerLinkOpener({
-      open: async (resource) => {
+      open: async (resource: any) => {
         if (resource.scheme !== 'novelaid-doc') {
           return false;
         }
