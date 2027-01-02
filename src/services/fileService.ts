@@ -91,6 +91,70 @@ export function computeRelativePath(fromDir: string, toPath: string): string {
   return relParts.length > 0 ? relParts.join('/') : '.';
 }
 
+/**
+ * パス文字列内の `.` および `..` セグメントを正規化します（Windows ドライブレター / POSIX 両対応）。
+ */
+function collapseDotSegments(rawPath: string): string {
+  const normalized = normalizePath(rawPath);
+  const driveMatch = normalized.match(/^([a-zA-Z]:)(?:\/(.*))?$/);
+  const isUnc = normalized.startsWith('//');
+
+  let prefix = '';
+  let rest = normalized;
+
+  if (driveMatch) {
+    prefix = `${driveMatch[1]}/`;
+    rest = driveMatch[2] || '';
+  } else if (isUnc) {
+    prefix = '//';
+    rest = normalized.slice(2);
+  } else if (normalized.startsWith('/')) {
+    prefix = '/';
+    rest = normalized.slice(1);
+  }
+
+  const stack: string[] = [];
+  for (const part of rest.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (stack.length > 0 && stack[stack.length - 1] !== '..') {
+        stack.pop();
+      } else if (!prefix) {
+        stack.push('..');
+      }
+    } else {
+      stack.push(part);
+    }
+  }
+
+  if (prefix) {
+    return `${prefix}${stack.join('/')}`;
+  }
+  return stack.join('/') || '.';
+}
+
+/**
+ * 基準ファイルパスから相対パス（`./` や `../` を含む）を解決し、正規化された絶対パスを返します。
+ * 既に絶対パスの場合は `.` / `..` の正規化のみ行います。
+ */
+export function resolveRelativePath(baseFilePath: string, targetPath: string): string {
+  if (!targetPath) return '';
+  const cleanedTarget = targetPath.trim();
+  if (!cleanedTarget) return '';
+
+  if (isAbsolute(cleanedTarget)) {
+    return collapseDotSegments(cleanedTarget);
+  }
+
+  if (!baseFilePath) {
+    return collapseDotSegments(cleanedTarget);
+  }
+
+  const baseDir = dirname(baseFilePath);
+  const combined = baseDir ? joinPath(baseDir, cleanedTarget) : cleanedTarget;
+  return collapseDotSegments(combined);
+}
+
 // ブラウザ環境やプレビュー撮影用のモックデータ
 const MOCK_ENTRIES: DirEntry[] = [
   {
@@ -261,6 +325,7 @@ export const fileService = {
   isAbsolute,
   getRelativePath,
   computeRelativePath,
+  resolveRelativePath,
 
   // プロジェクトディレクトリの設定
   async setProjectDirectory(path: string | null): Promise<void> {
