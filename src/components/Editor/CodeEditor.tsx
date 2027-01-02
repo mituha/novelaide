@@ -139,12 +139,25 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   onChangeContent,
 }) => {
   const { effectiveTheme } = useTheme();
-  const { saveDocument, setCompositionState } = useDocument();
+  const { saveDocument, openDocument, setCompositionState } = useDocument();
   const { projectPath } = useProject();
   const { settings } = useSettings();
   const editorRef = useRef<any>(null);
   const decorationsRef = useRef<string[]>([]);
   const saveDocumentRef = useRef(saveDocument);
+
+  // Markdown リンククリック時のドキュメント切り替えハンドラを最新に同期
+  useEffect(() => {
+    EditorSupport.setOpenDocumentHandler((targetPath) => openDocument(targetPath));
+  }, [openDocument]);
+
+  // path 変更時にモデルとファイルパスの紐付けを最新化
+  useEffect(() => {
+    const model = editorRef.current?.getModel?.();
+    if (model && path) {
+      EditorSupport.setModelFilePath(model, path);
+    }
+  }, [path]);
 
   // 日本語 NLS のロード状態
   const [isNlsReady, setIsNlsReady] = useState(() => typeof (globalThis as any)._VSCODE_NLS_MESSAGES !== 'undefined');
@@ -364,10 +377,17 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 
   const handleBeforeMount: BeforeMount = (monaco) => {
     EditorSupport.registerLanguages(monaco);
+    EditorSupport.registerMarkdownLinkSupport(monaco);
   };
 
   const handleEditorMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
+
+    // モデルとファイルパスを紐付け（Markdown 相対リンク解決用）
+    const model = editor.getModel();
+    if (model && path) {
+      EditorSupport.setModelFilePath(model, path);
+    }
 
     // 初回デコレーション
     updateDecorations(editor);
@@ -658,6 +678,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           lineNumbers: settings.editorLineNumbers || 'on',
           renderWhitespace: 'all',
           renderControlCharacters: true,
+          links: true,
           scrollBeyondLastLine: true,
           smoothScrolling: true,
           cursorSurroundingLines: 5,

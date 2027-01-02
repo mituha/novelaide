@@ -12,12 +12,103 @@ import {
   arabicToKanjiPositional,
   kanjiToArabic,
 } from '../../utils/textWidthConverter';
+import {
+  extractMarkdownLinks,
+  resolveMarkdownLinkPath,
+} from '../../utils/markdownLinkUtils';
+import { basename } from '../../services/fileService';
 
 /**
  * 小説エディターのドキュメントタイプ別の機能およびMonaco設定を管理するクラス
  * （novelaid-editor の実装に準拠）
  */
 export class EditorSupport {
+  private static markdownLinkRegistered = false;
+  private static modelFilePathMap = new WeakMap<object, string>();
+  private static openDocumentHandler: ((path: string) => void | Promise<void>) | null = null;
+
+  /**
+   * エディター内のモデルと実ファイルパスを紐付けます（Markdown 相対リンク解決に使用）
+   */
+  public static setModelFilePath(model: any, filePath: string) {
+    if (model && filePath) {
+      this.modelFilePathMap.set(model, filePath);
+    }
+  }
+
+  /**
+   * リンククリック時に呼び出すドキュメント切り替えハンドラを登録します
+   */
+  public static setOpenDocumentHandler(handler: (path: string) => void | Promise<void>) {
+    this.openDocumentHandler = handler;
+  }
+
+  /**
+   * Markdown 用の相対リンク検出（LinkProvider）およびリンクオープン処理（LinkOpener）を登録します。
+   * 複数回呼び出されても安全に1度だけ登録されます。
+   */
+  public static registerMarkdownLinkSupport(monaco: Monaco) {
+    if (this.markdownLinkRegistered) {
+      return;
+    }
+    this.markdownLinkRegistered = true;
+
+    // 1. Markdown 相対リンクプロバイダ（パス部分のみをリンク範囲とし、Ctrl+Click で開く）
+    monaco.languages.registerLinkProvider('markdown', {
+      provideLinks: (model) => {
+        const currentFilePath = this.modelFilePathMap.get(model);
+        if (!currentFilePath) {
+          return { links: [] };
+        }
+
+        const matches = extractMarkdownLinks(model.getValue());
+        const links = matches
+          .map((m) => {
+            const resolvedPath = resolveMarkdownLinkPath(currentFilePath, m.rawTarget);
+            if (!resolvedPath) return null;
+
+            const fileName = basename(resolvedPath) || m.rawTarget;
+            return {
+              range: {
+                startLineNumber: m.lineNumber,
+                startColumn: m.targetStartColumn,
+                endLineNumber: m.lineNumber,
+                endColumn: m.targetEndColumn,
+              },
+              url: monaco.Uri.from({
+                scheme: 'novelaid-doc',
+                authority: 'open',
+                query: resolvedPath,
+              }),
+              tooltip: `ドキュメントを開く: ${fileName} (${m.rawTarget})`,
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+
+        return { links };
+      },
+    });
+
+    // 2. カスタムリンクオープナー（novelaid-doc:// をアプリ内のドキュメント切り替えへ委譲）
+    monaco.editor.registerLinkOpener({
+      open: async (resource) => {
+        if (resource.scheme !== 'novelaid-doc') {
+          return false;
+        }
+        const targetPath = resource.query;
+        if (!targetPath || !this.openDocumentHandler) {
+          return false;
+        }
+        try {
+          await this.openDocumentHandler(targetPath);
+        } catch (err) {
+          console.error('Failed to open linked document from editor:', err);
+        }
+        return true;
+      },
+    });
+  }
+
   /**
    * Monacoのグローバル設定（言語定義やテーマ、補完）を登録します
    */
